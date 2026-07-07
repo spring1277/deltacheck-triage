@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+# 생성물(재현 가능하므로 커밋하지 않음). 데모 산출물은 필요 시 예외 추가.
+data/*.csv
+reports/*.html
+!data/.gitkeep
+!reports/.gitkeep

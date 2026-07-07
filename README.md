@@ -1,0 +1,129 @@
+# DeltaTriage — 설명 가능한 다항목 델타체크 기반 결과검토 트리아지
+
+> **한 줄 요약**: 검사결과 검토·승인 과정에서 사람이 **먼저 봐야 할 검체를 위험도순으로 정렬**하고,
+> 그중 **검체 바뀜(WBIT, wrong blood in tube)이 의심되는 검체**를 *왜 의심되는지 근거와 함께* 표시하는
+> 의사결정 지원 도구.
+
+[![tests](https://img.shields.io/badge/tests-8%20passed-brightgreen)](tests) [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+---
+
+## 왜 이 도구인가 (문제)
+
+임상화학·혈액 검사실의 **결과 검토·승인**은 매일 반복되는 최대 업무 중 하나입니다.
+검토자는 수많은 정상 결과 사이에서 **비정상·오류·검체 바뀜**을 걸러내야 하는데,
+- 기존 LIS의 **단일항목 델타체크**는 "한 항목이라도 크게 변하면 경보"라서, 출혈·감염·항암치료처럼
+  **양성이지만 큰 변화**에 무더기로 걸려(오탐) 경보 피로(alarm fatigue)를 만듭니다.
+- 반대로 **검체 바뀜**은 개별 결과만 보면 그럴듯해서 놓치기 쉽습니다.
+
+**핵심 통찰**: 검체 바뀜은 *다른 사람의 값*이라, **서로 무관한 여러 항목**(특히 개인 내에서 거의 변하지 않는
+안정 지표 MCV·MCH·MCHC)이 **동시에** 크게 벗어납니다. 반면 진짜 병태 변화는 소수의 관련 항목만 움직입니다.
+이 차이를 점수화하면 **오탐을 줄이면서 검체 바뀜 의심분을 상위로** 끌어올릴 수 있습니다.
+
+## 무엇을 하는가 (해결)
+
+1. LIS/장비에서 export한 **CSV**를 입력받아
+2. 환자별 시간순으로 **다항목 델타(변화율/RCV 초과비)** 계산
+3. 안정 지표에 가중치를 준 **위험점수**로 검토 우선순위 워크리스트 생성
+4. 각 검체가 **왜 상위인지 설명**(예: `MCV +29%(RCV×6.4), MCH +18%..., 논리검사[MCHC 과높음]`)
+5. **우선검토·주의·관찰 3단계 등급** + **의심 원인범주 태그**(검체바뀜/오식별 vs 분석·입력·간섭 vs 병태변화)
+6. 항목 간 **논리검사**(생리학적 모순 조합)로 오류·간섭 보완 — HTML/CSV 보고서로 출력
+
+> ⚠️ **자동 승인·자동 거부·재채혈 지시를 하지 않습니다.** 검토 우선순위 *보조*이며, 검체 바뀜은
+> *의심*일 뿐입니다. 확정은 재채혈·환자확인 등 검사실 표준절차로 판단합니다. (의료기기 아님)
+
+## 빠른 시작
+
+```bash
+pip install -r requirements.txt
+python -m deltatriage.cli demo          # 합성데이터 생성→스코어→성능평가→HTML 워크리스트
+```
+
+개별 단계:
+
+```bash
+# 1) 합성 CBC 데이터 생성(검체 바뀜 + 양성 임상이벤트 라벨 포함)
+python -m deltatriage.cli synth --out data/demo.csv --patients 500
+
+# 2) CSV → 검토 워크리스트(HTML + CSV)
+python -m deltatriage.cli run --csv data/demo.csv --html reports/worklist.html --out reports/worklist.csv
+
+# 3) 라벨 데이터로 성능 평가(다항목 vs 단일항목 비교)
+python -m deltatriage.cli evaluate --csv data/demo.csv --top-k 20
+```
+
+Docker:
+
+```bash
+docker build -t deltatriage . && docker run --rm deltatriage
+```
+
+## 성능 (예시 실행 · `demo --patients 500 --seed 42`, simulated WBIT)
+
+| 지표 | 다항목 델타(제안) | 단일항목 델타(기존) |
+|---|---:|---:|
+| PR-AUC | **0.821** | 0.251 |
+| PPV @ top-20 | **65.0%** | 25.0% |
+| 민감도 @ top-20 | **81.2%** | 31.2% |
+| 동일 워크로드 추가 검출 | **+8건** | — |
+
+경보/1000검체 ≈ 20. 유병률 1.6%의 희소사건에서 단일항목 델타는 양성 임상변화에 파묻히지만,
+다항목 점수는 검체 바뀜을 상위로 분리합니다.
+
+> **정직성 고지**: 위 수치는 **합성(simulated) WBIT** 기준이며 **실제 임상 성능이 아닙니다**.
+> 실제 검증은 후향(정정보고·재채혈·incident log 사례) → silent prospective 순으로 필요합니다.
+> [docs/model_card.md](docs/model_card.md) 참조.
+
+## 저장소 구조
+
+```
+deltatriage/            # 패키지
+  config.py             # 설정·RCV 계산
+  delta.py              # 환자별 시간순 델타/초과비 (baseline: prior·이동평균·delta-delta)
+  consistency.py        # 단일검체 내부 정합성(지표 항등식)
+  logic.py              # 항목 간 논리검사(생리학적 모순 조합)
+  score.py              # 다항목 위험점수 + 3단계 등급 + 원인범주 + 설명 + 워크리스트
+  synth.py              # 합성 CBC(환자군 다양성) + 검체바뀜/임상이벤트 주입
+  evaluate.py           # PR-AUC·PPV@K·워크로드 비교
+  report.py             # HTML 워크리스트(우선검토/주의/관찰 3단계)
+  cli.py                # synth/run/evaluate/demo
+config/analytes.yaml    # 항목별 CVa·CVi·가중치·델타규칙·논리규칙(조정 가능)
+tests/                  # pytest (19 tests)
+docs/                   # MVP 명세·데이터사전·모델카드
+```
+
+## 델타값은 검사실이 정한다 (설정 반영)
+
+델타 임계값은 검사실마다 다르므로, **항목별로 검사실 규칙을 `config/analytes.yaml`에 지정**합니다.
+지정한 한계는 **초과비(= 관측 델타 / 지정 한계)**로 환산되어 동일한 위험점수 로직에 그대로 들어갑니다.
+
+| 방식 | 설정 예 | 의미 |
+|---|---|---|
+| RCV(기본) | `default_method: rcv` | 생물학적 변이 기반 참조변화값(항목 미지정 시) |
+| 퍼센트 | `delta: {method: percent, limit: 15}` | \|Δ%\| > 15% |
+| 절대차 | `delta: {method: absolute, limit: 1.0}` | \|Δ절대\| > 1.0 (해당 단위) |
+| OR 결합 | `delta: {method: max, percent: 10, absolute: 6}` | 둘 중 하나라도 초과 |
+| 방향별 | `delta: {method: percent, limit_up: 40, limit_down: 30}` | 상승/하강 다른 한계(예: AKI 감시) |
+| **농도구간별** | `delta: {method: percent, tiers: [{below: 1.0, limit: 30}, {limit: 20}]}` | **저농도(<1.0)면 30%, 그 외 20%** |
+| 시간창 | `max_interval_hours: 720` | 이전값이 30일 초과면 델타 무효 |
+
+**비교 기준(baseline)** — 검사실이 쓰는 델타 방식(전역 기본, 항목별 override 가능):
+
+| baseline | 설정 | 의미 |
+|---|---|---|
+| `prior`(기본) | `baseline: prior` | 직전 1개 검체 대비 |
+| `moving_average` | `baseline: moving_average` + `moving_average_window: 3` | 직전 N개 이동평균 대비 |
+| `delta_delta` | `baseline: delta_delta` | 직전 2개 선형 외삽 예측값과의 편차(추세 이탈 탐지) |
+
+임상화학 항목의 검사실 지정 예시는 [config/analytes_labset_example.yaml](config/analytes_labset_example.yaml) 참고.
+→ 즉 **RCV·prior는 "검사실 규칙이 아직 없을 때의 기본값"**일 뿐, 검사실 델타표·비교방식이 있으면 그대로 넣습니다.
+
+## 재현성·확장성
+
+- 모든 결과는 `seed`로 재현. 합성데이터·설정(YAML)·테스트·Docker 포함.
+- 항목·가중치·RCV 파라미터는 `config/analytes.yaml`에서 **기관별로 조정**.
+- CBC로 시작하되 임상화학(Na·Cr·TP 등) 항목 추가는 YAML에 항목을 넣는 것으로 확장.
+
+## 라이선스
+
+MIT. 자세한 고지는 [LICENSE](LICENSE).

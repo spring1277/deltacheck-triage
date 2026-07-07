@@ -1,0 +1,120 @@
+"""DeltaTriage 명령행 인터페이스.
+
+  python -m deltatriage.cli synth    --out data/demo.csv
+  python -m deltatriage.cli run      --csv data/demo.csv --html reports/worklist.html
+  python -m deltatriage.cli evaluate --csv data/demo.csv
+  python -m deltatriage.cli demo     # 합성→스코어→평가→HTML 한 번에
+"""
+from __future__ import annotations
+
+import argparse
+import os
+
+import pandas as pd
+
+from .config import load_config
+from .evaluate import evaluate, format_report
+from .pipeline import run_pipeline, worklist
+from .report import save_html
+from .synth import generate, split_labels
+
+
+def _ensure_dir(path: str) -> None:
+    d = os.path.dirname(os.path.abspath(path))
+    os.makedirs(d, exist_ok=True)
+
+
+def cmd_synth(args) -> None:
+    df = generate(n_patients=args.patients, swap_rate=args.swap_rate, seed=args.seed)
+    _ensure_dir(args.out)
+    df.to_csv(args.out, index=False, encoding="utf-8-sig")
+    n_swap = int(df["is_swap"].sum())
+    print(f"[synth] {len(df)} 검체 / {df['patient_id'].nunique()} 환자 / "
+          f"바뀜 라벨 {n_swap}건 → {args.out}")
+
+
+def cmd_run(args) -> None:
+    cfg = load_config(args.config)
+    df = pd.read_csv(args.csv)
+    unlabeled, _ = split_labels(df)
+    scored = run_pipeline(unlabeled, cfg)
+    wl = worklist(scored, top_k=args.top_k)
+    if args.html:
+        _ensure_dir(args.html)
+        save_html(wl, args.html)
+        print(f"[run] 워크리스트 HTML → {args.html}")
+    if args.out:
+        _ensure_dir(args.out)
+        wl.to_csv(args.out, index=False, encoding="utf-8-sig")
+        print(f"[run] 워크리스트 CSV → {args.out}")
+    with pd.option_context("display.max_colwidth", 60, "display.width", 200):
+        print(wl.head(args.top_k or 15).to_string(index=False))
+
+
+def cmd_evaluate(args) -> None:
+    cfg = load_config(args.config)
+    df = pd.read_csv(args.csv)
+    unlabeled, labels = split_labels(df)
+    if labels is None:
+        raise SystemExit("[evaluate] 라벨(is_swap) 컬럼이 없습니다. synth 데이터로 평가하세요.")
+    scored = run_pipeline(unlabeled, cfg)
+    m = evaluate(scored, labels, top_k=args.top_k)
+    print(format_report(m))
+
+
+def cmd_demo(args) -> None:
+    cfg = load_config(args.config)
+    df = generate(n_patients=args.patients, swap_rate=args.swap_rate, seed=args.seed)
+    _ensure_dir("data/demo.csv")
+    df.to_csv("data/demo.csv", index=False, encoding="utf-8-sig")
+    unlabeled, labels = split_labels(df)
+    scored = run_pipeline(unlabeled, cfg)
+    wl = worklist(scored)
+    _ensure_dir("reports/worklist.html")
+    save_html(wl, "reports/worklist.html")
+    m = evaluate(scored, labels, top_k=args.top_k)
+    print(format_report(m))
+    print("데모 산출물: data/demo.csv, reports/worklist.html")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="deltatriage",
+                                description="다항목 델타체크 결과검토 트리아지")
+    p.add_argument("--config", default=None, help="analytes.yaml 경로")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    s = sub.add_parser("synth", help="합성 CBC 데이터 생성")
+    s.add_argument("--out", default="data/demo.csv")
+    s.add_argument("--patients", type=int, default=300)
+    s.add_argument("--swap-rate", type=float, default=0.03)
+    s.add_argument("--seed", type=int, default=42)
+    s.set_defaults(func=cmd_synth)
+
+    r = sub.add_parser("run", help="CSV → 검토 워크리스트")
+    r.add_argument("--csv", required=True)
+    r.add_argument("--html", default=None)
+    r.add_argument("--out", default=None)
+    r.add_argument("--top-k", type=int, default=None)
+    r.set_defaults(func=cmd_run)
+
+    e = sub.add_parser("evaluate", help="라벨 데이터로 성능 평가")
+    e.add_argument("--csv", required=True)
+    e.add_argument("--top-k", type=int, default=20)
+    e.set_defaults(func=cmd_evaluate)
+
+    d = sub.add_parser("demo", help="합성→스코어→평가→HTML 일괄")
+    d.add_argument("--patients", type=int, default=300)
+    d.add_argument("--swap-rate", type=float, default=0.03)
+    d.add_argument("--seed", type=int, default=42)
+    d.add_argument("--top-k", type=int, default=20)
+    d.set_defaults(func=cmd_demo)
+    return p
+
+
+def main(argv=None) -> None:
+    args = build_parser().parse_args(argv)
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()

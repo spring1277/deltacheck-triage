@@ -1,0 +1,35 @@
+# 검사실 지정 델타 규칙 예시(임상화학 항목).
+# 실제 검사실이 자기 기준으로 채우는 방식을 보여준다. 각 항목의 delta: 가 그 검사실 규칙.
+z_score: 1.96
+
+delta:
+  default_method: rcv
+  max_interval_hours: 168     # 7일 넘은 이전값은 델타 무효
+  # 비교 기준(baseline): 검사실이 쓰는 델타 방식. 전역 기본값(항목별 override 가능).
+  #   prior(기본) | moving_average | delta_delta
+  baseline: prior
+  moving_average_window: 3    # baseline=moving_average 일 때
+
+analytes:
+  # 나트륨: 절대차 6 mmol/L 또는 5% 중 하나라도 초과하면 플래그(OR)
+  Na:  {unit: "mmol/L", cva: 0.6, cvi: 0.6, weight: 1.5,
+        delta: {method: max, percent: 5, absolute: 6}}
+  # 칼륨: 절대차 1.0 mmol/L
+  K:   {unit: "mmol/L", cva: 2.4, cvi: 4.6, weight: 1.5,
+        delta: {method: absolute, limit: 1.0}}
+  # 크레아티닌: 상승 40% / 하강 30% (방향별 다른 한계 — AKI 감시 성격)
+  Cr:  {unit: "mg/dL", cva: 2.7, cvi: 4.4, weight: 1.2,
+        delta: {method: percent, limit_up: 40, limit_down: 30}}
+  # 총빌리루빈: 저농도(<1.0 mg/dL)에서는 30%까지 허용, 그 이상은 20%
+  #   ('저농도일 때 %를 더 넓게 본다'는 실제 검사실 관행 반영 — 농도구간별 tiers)
+  Bil: {unit: "mg/dL", cva: 3.0, cvi: 21.8, weight: 0.8,
+        delta: {method: percent, tiers: [{below: 1.0, limit: 30}, {limit: 20}]}}
+  # 포도당: 검사실 미지정 → default_method(rcv) 사용
+  Glu: {unit: "mg/dL", cva: 2.0, cvi: 5.7, weight: 0.8}
+
+consistency: {}
+
+scoring:
+  exceedance_cap: 5.0
+  consistency_penalty: 2.0
+  top_k_per_day: 5

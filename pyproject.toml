@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "deltatriage"
+version = "0.1.0"
+description = "설명 가능한 다항목 델타체크 기반 결과검토 트리아지"
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+dependencies = ["pandas>=1.5", "numpy>=1.23", "PyYAML>=6.0"]
+
+[project.scripts]
+deltatriage = "deltatriage.cli:main"
+
+[tool.setuptools]
+packages = ["deltatriage"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,84 @@
+"""설정 로딩."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from typing import Dict, Optional
+
+import yaml
+
+_DEFAULT_CONFIG = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config", "analytes.yaml"
+)
+
+
+@dataclass
+class AnalyteSpec:
+    name: str
+    unit: str
+    cva: float
+    cvi: float
+    weight: float
+    # 검사실 지정 델타 규칙(선택). 없으면 기본(RCV) 사용.
+    #   {method: rcv}
+    #   {method: percent, limit: 15}                 # |Δ%| > 15%
+    #   {method: absolute, limit: 1.0}               # |Δ절대| > 1.0 (unit)
+    #   {method: max, percent: 10, absolute: 6}      # 둘 중 하나라도 초과(OR)
+    #   방향별: limit_up / limit_down (percent·absolute에서 limit 대신)
+    delta: Optional[dict] = None
+
+    def rcv(self, z: float) -> float:
+        """참조변화값(%) = sqrt(2) * z * sqrt(CVa^2 + CVi^2)."""
+        return (2.0 ** 0.5) * z * ((self.cva ** 2 + self.cvi ** 2) ** 0.5)
+
+
+@dataclass
+class Config:
+    z_score: float
+    analytes: Dict[str, AnalyteSpec]
+    consistency: Dict[str, float]
+    scoring: Dict[str, float]
+    delta_default_method: str = "rcv"
+    max_interval_hours: Optional[float] = None   # 이보다 오래된 이전값은 델타 무효
+    baseline: str = "prior"                       # prior | moving_average | delta_delta
+    moving_average_window: int = 3                # baseline=moving_average 일 때 창 크기
+    moving_average_stat: str = "mean"             # mean | median (이상치에 강함)
+    logic_rules: list = field(default_factory=list)   # 항목 간 논리검사 규칙
+    risk_levels: Dict[str, float] = field(default_factory=dict)  # 3단계 플래그 임계
+    _rcv_cache: Dict[str, float] = field(default_factory=dict)
+
+    def rcv(self, analyte: str) -> float:
+        if analyte not in self._rcv_cache:
+            self._rcv_cache[analyte] = self.analytes[analyte].rcv(self.z_score)
+        return self._rcv_cache[analyte]
+
+    @property
+    def analyte_names(self):
+        return list(self.analytes.keys())
+
+
+def load_config(path: str | None = None) -> Config:
+    path = path or _DEFAULT_CONFIG
+    with open(path, "r", encoding="utf-8") as fh:
+        raw = yaml.safe_load(fh)
+    analytes = {
+        name: AnalyteSpec(name=name, unit=a["unit"], cva=float(a["cva"]),
+                          cvi=float(a["cvi"]), weight=float(a["weight"]),
+                          delta=a.get("delta"))
+        for name, a in raw["analytes"].items()
+    }
+    delta_section = raw.get("delta", {}) or {}
+    max_iv = delta_section.get("max_interval_hours")
+    return Config(
+        z_score=float(raw["z_score"]),
+        analytes=analytes,
+        consistency={k: float(v) for k, v in (raw.get("consistency") or {}).items()},
+        scoring={k: float(v) for k, v in raw["scoring"].items()},
+        delta_default_method=str(delta_section.get("default_method", "rcv")),
+        max_interval_hours=float(max_iv) if max_iv is not None else None,
+        baseline=str(delta_section.get("baseline", "prior")),
+        moving_average_window=int(delta_section.get("moving_average_window", 3)),
+        moving_average_stat=str(delta_section.get("moving_average_stat", "mean")),
+        logic_rules=list(raw.get("logic_rules", []) or []),
+        risk_levels={k: float(v) for k, v in (raw.get("risk_levels") or {}).items()},
+    )
