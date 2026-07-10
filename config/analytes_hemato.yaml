@@ -1,0 +1,62 @@
+# DeltaTriage 진단혈액 전체 설정(CBC + 감별계산 + 응고).
+#   검사실 실제 진단혈액 델타표(Delta_진단혈액)의 값을 그대로 반영.
+#   델타는 모두 대칭 percent(±%). Delta check 공란(미적용) 항목은 제외.
+#   CBC 9지표는 데모용 config/analytes.yaml 과 동일(그쪽은 합성기와 짝).
+#   감별·응고 항목은 CVA/CVI 미제공 → percent 방식만 사용(rcv 불필요, cva/cvi 생략 가능).
+z_score: 1.96
+
+delta:
+  default_method: rcv
+  max_interval_hours: 168     # 7일 넘은 이전값은 델타 무효
+  baseline: prior
+  moving_average_window: 3
+  moving_average_stat: mean
+
+# 개인 내 안정 지표(검체 바뀜 감별의 강한 신호). 검사실 델타표도 MCV/MCH/MCHC에
+# 가장 좁은 ±5%를 부여 — 그 자체가 판별력 근거.
+stable_analytes: [MCV, MCH, MCHC]
+
+logic_rules:
+  - name: "MCHC 과높음(간섭/구상적혈구/오류 의심)"
+    all: [{analyte: MCHC, op: gt, value: 37.0}]
+  - name: "MCHC 과낮음(측정오류 의심)"
+    all: [{analyte: MCHC, op: lt, value: 28.0}]
+
+risk_levels:
+  yellow: 4.0
+  red: 8.0
+
+analytes:
+  # ── CBC ──────────────────────────────────────────────
+  WBC:  {unit: "10^3/uL",  cva: 3.0, cvi: 11.4, weight: 0.7, delta: {method: percent, limit: 45}}
+  RBC:  {unit: "10^6/uL",  cva: 1.5, cvi: 3.2,  weight: 1.0, delta: {method: percent, limit: 40}}
+  Hb:   {unit: "g/dL",     cva: 1.5, cvi: 2.85, weight: 1.0, delta: {method: percent, limit: 20}}
+  Hct:  {unit: "%",        cva: 1.5, cvi: 2.7,  weight: 1.0, delta: {method: percent, limit: 20}}
+  MCV:  {unit: "fL",       cva: 1.0, cvi: 1.4,  weight: 2.5, delta: {method: percent, limit: 5}}   # 안정 지표
+  MCH:  {unit: "pg",       cva: 1.0, cvi: 1.4,  weight: 2.0, delta: {method: percent, limit: 5}}   # 안정 지표
+  MCHC: {unit: "g/dL",     cva: 1.0, cvi: 1.06, weight: 2.0, delta: {method: percent, limit: 5}}   # 안정 지표
+  RDW:  {unit: "%",        cva: 2.0, cvi: 3.5,  weight: 1.5}                                        # 검사실 델타 미적용→rcv
+  PLT:  {unit: "10^3/uL",  cva: 3.0, cvi: 9.1,  weight: 0.7, delta: {method: percent, limit: 40}}
+
+  # ── 감별계산(Diff. Count) ─ 델타 적용 항목만 ─────────────
+  Seg_Neut:   {unit: "%",   weight: 1.0, delta: {method: percent, limit: 40}}   # 분엽호중구
+  Lymphocyte: {unit: "%",   weight: 1.0, delta: {method: percent, limit: 50}}   # 림프구
+  Reti:       {unit: "%",   weight: 1.0, delta: {method: percent, limit: 45}}   # 망상적혈구
+  ESR:        {unit: "mm",  weight: 0.7, delta: {method: percent, limit: 50}}   # 적혈구침강속도
+
+  # ── 응고(Coagulation) ─ 델타 적용 항목만 ────────────────
+  PT_sec:     {unit: "sec",   weight: 1.2, delta: {method: percent, limit: 40}}
+  PT_pct:     {unit: "%",     weight: 1.2, delta: {method: percent, limit: 40}}
+  APTT:       {unit: "sec",   weight: 1.2, delta: {method: percent, limit: 40}}
+  Fibrinogen: {unit: "mg/dL", weight: 1.0, delta: {method: percent, limit: 40}}
+  AT_III:     {unit: "%",     weight: 1.0, delta: {method: percent, limit: 45}}
+  PFA_P2Y12:  {unit: "%",     weight: 0.8, delta: {method: percent, limit: 40}}
+
+# 감별 %는 합(≈100%)이라 항목 간 상관이 큼 → 정합성 규칙은 검사실 정책에 맞춰 추가 가능(기본 미설정).
+consistency: {}
+
+scoring:
+  exceedance_cap: 5.0
+  consistency_penalty: 2.0
+  logic_penalty: 2.0
+  top_k_per_day: 10

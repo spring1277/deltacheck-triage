@@ -4,7 +4,7 @@
 > 그중 **검체 바뀜(WBIT, wrong blood in tube)이 의심되는 검체**를 *왜 의심되는지 근거와 함께* 표시하는
 > 의사결정 지원 도구.
 
-[![tests](https://img.shields.io/badge/tests-26%20passed-brightgreen)](tests) [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![tests](https://img.shields.io/badge/tests-29%20passed-brightgreen)](tests) [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 ---
 
@@ -95,8 +95,10 @@ deltatriage/            # 패키지
   evaluate.py           # PR-AUC·PPV@K·워크로드 비교
   report.py             # HTML 워크리스트(우선검토/주의/관찰 3단계)
   cli.py                # synth/run/evaluate/demo/labset/mock-lis/lis-run
-config/analytes.yaml    # 항목별 CVa·CVi·가중치·델타규칙·논리규칙(조정 가능)
-tests/                  # pytest (26 tests)
+config/analytes.yaml        # CBC 데모 설정(합성기와 짝) — 실제 진단혈액 델타 반영
+config/analytes_hemato.yaml # 진단혈액 전체 lab-set(CBC+감별+응고, 실제 델타)
+config/analytes_labset_example.yaml  # 임상화학 지정 델타 예시
+tests/                  # pytest (29 tests)
 docs/                   # MVP 명세·데이터사전·모델카드
 ```
 
@@ -169,7 +171,8 @@ python -m deltatriage.cli --config config/analytes_mylab.yaml lis-run --db data/
 
 - 모든 결과는 `seed`로 재현. 합성데이터·설정(YAML)·테스트·Docker 포함.
 - 항목·가중치·RCV 파라미터는 `config/analytes.yaml`에서 **기관별로 조정**.
-- CBC(진단혈액)·임상화학 모두 지원. 임상화학은 검사종목 엑셀을 `labset`으로 변환하면 78항목이 자동 반영.
+- CBC(진단혈액)·임상화학 모두 지원. 진단혈액 전체(CBC+감별+응고 19항목)는 [config/analytes_hemato.yaml](config/analytes_hemato.yaml),
+  임상화학은 검사종목 엑셀을 `labset`으로 변환하면 78항목이 자동 반영.
 
 ## 라이선스
 
