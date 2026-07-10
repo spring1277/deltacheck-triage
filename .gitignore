@@ -8,6 +8,12 @@ dist/
 venv/
 # 생성물(재현 가능하므로 커밋하지 않음). 데모 산출물은 필요 시 예외 추가.
 data/*.csv
+data/*.sqlite
 reports/*.html
 !data/.gitkeep
 !reports/.gitkeep
+
+# 검사실 실제 설정(기관 내부값: 검사코드·패닉치·델타·CVA/CVI).
+# 공개 저장소에 올리지 않는다. 각 검사실이 `labset` 명령으로 자기 엑셀에서 생성.
+config/analytes_mylab.yaml
+config/analytes_*local*.yaml

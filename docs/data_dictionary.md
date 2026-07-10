@@ -37,12 +37,32 @@
 > 스코어링 파이프라인(`run`)은 라벨 컬럼을 **자동 제거 후** 처리합니다(`split_labels`).
 > 즉 실전 무라벨 CSV와 동일하게 동작합니다.
 
+## LIS 결과 테이블 스키마 (long, SQLite 모의본 / 실전 어댑터 대상)
+
+`lis.py`의 어댑터가 읽는 원천은 **long 포맷**(한 행 = 한 검체·한 항목)으로, 실제 LIS 결과
+테이블 형태에 가깝습니다. `SQLiteLISAdapter.fetch()`가 이를 위 CSV와 동일한 **wide 포맷**으로
+피벗해 파이프라인에 넘깁니다.
+
+| 컬럼 | 설명 |
+|---|---|
+| `patient_id` | 비식별 환자 키 |
+| `sample_id` | 검체 ID |
+| `collected_at` | 채취/접수 시각(ISO) |
+| `test_code` | 검사실 검사코드(예: LCR178) |
+| `analyte` | 항목명(설정 키와 일치) |
+| `value` | 측정값 |
+| `unit` | 단위 |
+| `sex`/`age`/`ward` | (선택) 환자 메타 |
+
+- `labels(sample_id, is_swap)` 테이블은 **평가 전용**(실제 LIS엔 없음). `fetch()`는 반환하지 않음.
+- 실전 전환: 병원 LIS의 DB view/HL7 ORU/정기 CSV export 중 하나에 맞춰 `LISAdapter.fetch()`만 구현.
+
 ## 파생 지표(출력)
 
 | 컬럼 | 설명 |
 |---|---|
 | `delta_pct_<항목>` | 직전 검체 대비 변화율(%) |
-| `exc_ratio_<항목>` | RCV 초과비 = \|변화율\| / RCV |
+| `exc_ratio_<항목>` | 초과비 = \|관측 델타\| / 검사실 지정 한계(percent·absolute·RCV 등) |
 | `has_prior` | 직전 검체 존재 여부 |
 | `consistency_violations` | 내부 정합성 위반 건수 |
 | `logic_violations` / `logic_detail` | 항목 간 논리검사 위반 건수 / 위반 규칙명 |

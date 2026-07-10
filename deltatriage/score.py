@@ -19,7 +19,16 @@ import pandas as pd
 
 from .config import Config
 
-_STABLE = {"MCV", "MCH", "MCHC"}   # 개인 내 안정 지표
+_STABLE_DEFAULT = {"MCV", "MCH", "MCHC"}   # CBC 기본 안정 지표
+
+
+def _stable_set(cfg: Config) -> set:
+    """개인 내 안정 지표 집합. 설정(stable_analytes)이 있으면 그것을, 없으면 CBC 기본값.
+
+    임상화학에서는 개체변이지수(CVI/CVG)가 낮은 항목(예: Creatinine·Albumin·GGT)이
+    개인 특이성이 커서 검체 바뀜 감별에 강한 신호가 된다.
+    """
+    return set(cfg.stable_analytes) if getattr(cfg, "stable_analytes", None) else _STABLE_DEFAULT
 
 
 def _explain_row(row: pd.Series, cfg: Config, top_n: int = 4) -> str:
@@ -33,7 +42,7 @@ def _explain_row(row: pd.Series, cfg: Config, top_n: int = 4) -> str:
             dp = row.get(f"delta_pct_{a}", np.nan)
             dp_txt = f"{dp:+.0f}%" if pd.notna(dp) else "?"
             contribs.append((cfg.analytes[a].weight * min(r, cfg.scoring["exceedance_cap"]),
-                             f"{a} {dp_txt}(RCV×{r:.1f})"))
+                             f"{a} {dp_txt}(한계×{r:.1f})"))
     contribs.sort(reverse=True)
     parts = [txt for _, txt in contribs[:top_n]]
     if row.get("consistency_violations", 0):
@@ -53,7 +62,7 @@ def _category(row: pd.Series, cfg: Config) -> str:
                 if pd.notna(row.get(f"exc_ratio_{a}", np.nan))
                 and float(row.get(f"exc_ratio_{a}", 0)) >= 1.0]
     n = len(exceeded)
-    stable_hit = any(a in _STABLE for a in exceeded)
+    stable_hit = any(a in _stable_set(cfg) for a in exceeded)
     if n >= 4 and stable_hit:
         return "검체 바뀜/오식별 의심(pre-analytical)"
     if n >= 1:

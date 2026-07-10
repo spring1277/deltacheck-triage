@@ -4,7 +4,7 @@
 > 그중 **검체 바뀜(WBIT, wrong blood in tube)이 의심되는 검체**를 *왜 의심되는지 근거와 함께* 표시하는
 > 의사결정 지원 도구.
 
-[![tests](https://img.shields.io/badge/tests-8%20passed-brightgreen)](tests) [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![tests](https://img.shields.io/badge/tests-26%20passed-brightgreen)](tests) [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 ---
 
@@ -25,7 +25,7 @@
 1. LIS/장비에서 export한 **CSV**를 입력받아
 2. 환자별 시간순으로 **다항목 델타(변화율/RCV 초과비)** 계산
 3. 안정 지표에 가중치를 준 **위험점수**로 검토 우선순위 워크리스트 생성
-4. 각 검체가 **왜 상위인지 설명**(예: `MCV +29%(RCV×6.4), MCH +18%..., 논리검사[MCHC 과높음]`)
+4. 각 검체가 **왜 상위인지 설명**(예: `MCV +29%(한계×6.4), MCH +18%..., 논리검사[MCHC 과높음]`)
 5. **우선검토·주의·관찰 3단계 등급** + **의심 원인범주 태그**(검체바뀜/오식별 vs 분석·입력·간섭 vs 병태변화)
 6. 항목 간 **논리검사**(생리학적 모순 조합)로 오류·간섭 보완 — HTML/CSV 보고서로 출력
 
@@ -60,15 +60,20 @@ docker build -t deltatriage . && docker run --rm deltatriage
 
 ## 성능 (예시 실행 · `demo --patients 500 --seed 42`, simulated WBIT)
 
+기본 설정(`config/analytes.yaml`)에 **실제 검사실 진단혈액 델타표**(WBC ±45%, RBC ±40%,
+HGB/HCT ±20%, MCV/MCH/MCHC ±5%, PLT ±40%)를 적용한 결과:
+
 | 지표 | 다항목 델타(제안) | 단일항목 델타(기존) |
 |---|---:|---:|
-| PR-AUC | **0.821** | 0.251 |
-| PPV @ top-20 | **65.0%** | 25.0% |
-| 민감도 @ top-20 | **81.2%** | 31.2% |
-| 동일 워크로드 추가 검출 | **+8건** | — |
+| PR-AUC | **0.805** | 0.418 |
+| PPV @ top-20 | **65.0%** | 40.0% |
+| 민감도 @ top-20 | **81.2%** | 50.0% |
+| 동일 워크로드 추가 검출 | **+5건** | — |
 
-경보/1000검체 ≈ 20. 유병률 1.6%의 희소사건에서 단일항목 델타는 양성 임상변화에 파묻히지만,
-다항목 점수는 검체 바뀜을 상위로 분리합니다.
+경보/1000검체 ≈ 20. 검사실이 안정 지표(MCV/MCH/MCHC)에 **가장 좁은 ±5%**를 준 덕에
+단일항목 델타의 성능도 함께 올라가지만(그 자체가 안정 지표 가중의 근거), 여러 무관 항목이
+동시에 벗어나는 검체 바뀜은 **다항목 점수가 더 확실히 상위로 분리**합니다.
+(임상화학 패널 LIS 연동 데모는 PR-AUC 0.649 vs 0.356, PPV@20 75% vs 45% — 아래 참조.)
 
 > **정직성 고지**: 위 수치는 **합성(simulated) WBIT** 기준이며 **실제 임상 성능이 아닙니다**.
 > 실제 검증은 후향(정정보고·재채혈·incident log 사례) → silent prospective 순으로 필요합니다.
@@ -84,11 +89,14 @@ deltatriage/            # 패키지
   logic.py              # 항목 간 논리검사(생리학적 모순 조합)
   score.py              # 다항목 위험점수 + 3단계 등급 + 원인범주 + 설명 + 워크리스트
   synth.py              # 합성 CBC(환자군 다양성) + 검체바뀜/임상이벤트 주입
+  chemsynth.py          # 합성 임상화학 패널(아형 다양성) + 검체바뀜 주입
+  labset.py             # 검사종목 엑셀 → 검사실 설정(YAML) 변환기(델타·CVA/CVI·안정지표)
+  lis.py                # LIS 연결 계층(추상 어댑터 + SQLite 모의 백엔드)
   evaluate.py           # PR-AUC·PPV@K·워크로드 비교
   report.py             # HTML 워크리스트(우선검토/주의/관찰 3단계)
-  cli.py                # synth/run/evaluate/demo
+  cli.py                # synth/run/evaluate/demo/labset/mock-lis/lis-run
 config/analytes.yaml    # 항목별 CVa·CVi·가중치·델타규칙·논리규칙(조정 가능)
-tests/                  # pytest (19 tests)
+tests/                  # pytest (26 tests)
 docs/                   # MVP 명세·데이터사전·모델카드
 ```
 
@@ -118,11 +126,50 @@ docs/                   # MVP 명세·데이터사전·모델카드
 임상화학 항목의 검사실 지정 예시는 [config/analytes_labset_example.yaml](config/analytes_labset_example.yaml) 참고.
 → 즉 **RCV·prior는 "검사실 규칙이 아직 없을 때의 기본값"**일 뿐, 검사실 델타표·비교방식이 있으면 그대로 넣습니다.
 
+## 실제 검사실에 적용하기 (엑셀 → 설정, LIS 연결)
+
+### 1) 검사종목 엑셀 → 검사실 설정 자동 변환 (`labset`)
+
+검사실의 **검사종목표 엑셀**에는 이미 운영 중인 값이 들어 있습니다 —
+Delta Low/High(하강·상승 한계 %), Panic Low/High, 장비 CVA, 생물학적변이(CVI/CVG).
+이를 코드 수정 없이 설정으로 변환합니다:
+
+```bash
+python -m deltatriage.cli labset --xlsx "검사종목표.xlsx" --out config/analytes_mylab.yaml
+```
+
+- Delta Low=Delta High → `{method: percent, limit}`, 다르면 방향별 `{limit_down, limit_up}`, 둘 다 미적용이면 제외.
+- **개체변이지수 II = CVI/CVG** 가 낮은(≤0.6) 항목은 개인 특이성이 커 검체 바뀜 신호가 강함
+  → `stable_analytes`로 표시하고 가중치를 높입니다(검사실 자체 BV에 근거한 데이터 기반 가중).
+- 두 시트(종목 카탈로그 + 생물학적변이)를 항목명으로 조인. 시트명은 `--catalog-sheet`/`--bv-sheet`로 지정.
+
+> 생성된 `analytes_mylab.yaml`은 기관 내부값이라 **공개 저장소에 커밋하지 않습니다**(.gitignore).
+> 각 검사실이 자기 엑셀로 로컬에서 생성해 사용합니다.
+
+### 2) "LIS에 연결됐다고 가정" — 어댑터 계층 (`lis.py`)
+
+파이프라인이 정적 CSV 대신 **LIS 결과 소스**에서 읽도록, 추상 어댑터(`LISAdapter`) 하나에
+"현재+과거 결과를 내보내는" 계약만 두고 백엔드를 갈아끼웁니다. 오프라인 데모/파일럿은
+LIS 결과 테이블을 흉내낸 **SQLite 모의본**을 사용하고, **실전 전환은 어댑터 한 클래스 교체**로 끝납니다
+(파이프라인·스코어링은 그대로).
+
+```bash
+# 임상화학 패널로 LIS 결과 테이블(long) 모의본 생성
+python -m deltatriage.cli --config config/analytes_mylab.yaml mock-lis --db data/mocklis.sqlite --patients 500
+
+# LIS(SQLite)에서 읽어 검토 워크리스트 생성 (+정답 라벨로 성능 평가)
+python -m deltatriage.cli --config config/analytes_mylab.yaml lis-run --db data/mocklis.sqlite \
+    --html reports/lis_worklist.html --top-k 20 --evaluate
+```
+
+실전에서는 병원 LIS의 **DB view / HL7 ORU / 정기 CSV export** 중 하나에 맞춰 `LISAdapter.fetch()`만
+구현하면 동일 파이프라인이 그대로 동작합니다. (실시간 연동은 전산팀·벤더 협의가 필요한 별도 단계.)
+
 ## 재현성·확장성
 
 - 모든 결과는 `seed`로 재현. 합성데이터·설정(YAML)·테스트·Docker 포함.
 - 항목·가중치·RCV 파라미터는 `config/analytes.yaml`에서 **기관별로 조정**.
-- CBC로 시작하되 임상화학(Na·Cr·TP 등) 항목 추가는 YAML에 항목을 넣는 것으로 확장.
+- CBC(진단혈액)·임상화학 모두 지원. 임상화학은 검사종목 엑셀을 `labset`으로 변환하면 78항목이 자동 반영.
 
 ## 라이선스
 

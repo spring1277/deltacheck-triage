@@ -12,6 +12,8 @@ import os
 
 import pandas as pd
 
+import yaml
+
 from .config import load_config
 from .evaluate import evaluate, format_report
 from .pipeline import run_pipeline, worklist
@@ -77,6 +79,62 @@ def cmd_demo(args) -> None:
     print("데모 산출물: data/demo.csv, reports/worklist.html")
 
 
+def cmd_labset(args) -> None:
+    """검사종목 엑셀 → 검사실 설정(YAML) 변환."""
+    from .labset import convert, write_yaml
+    cfg = convert(args.xlsx, catalog_sheet=args.catalog_sheet, bv_sheet=args.bv_sheet)
+    _ensure_dir(args.out)
+    write_yaml(cfg, args.out)
+    m = cfg["_meta"]
+    print(f"[labset] {args.xlsx} → {args.out}")
+    print(f"[labset] 델타 적용 {m['n_analytes']}개 / 안정지표 {m['n_stable']}개 / "
+          f"델타 미적용 제외 {m['n_skipped_no_delta']}개")
+
+
+def cmd_mock_lis(args) -> None:
+    """LIS 결과 테이블을 흉내낸 SQLite 모의본 생성(임상화학 패널)."""
+    from . import chemsynth
+    from .lis import build_mock_lis
+    if not args.config:
+        raise SystemExit("[mock-lis] 전역 --config 로 검사실 설정 YAML을 지정하세요 "
+                         "(예: --config config/analytes_mylab.yaml).")
+    with open(args.config, "r", encoding="utf-8") as fh:
+        raw = yaml.safe_load(fh)
+    ana = raw["analytes"]
+    panel = [a for a in chemsynth.default_panel() if a in ana]
+    codes = {a: ana[a].get("code", "") for a in panel}
+    units = {a: ana[a].get("unit", "") for a in panel}
+    df = chemsynth.generate(n_patients=args.patients, swap_rate=args.swap_rate, seed=args.seed)
+    _ensure_dir(args.db)
+    n = build_mock_lis(df, args.db, panel, codes=codes, units=units)
+    n_swap = int(df["is_swap"].sum())
+    print(f"[mock-lis] {df['patient_id'].nunique()} 환자 / {df['sample_id'].nunique()} 검체 / "
+          f"항목 {len(panel)}개 → 결과 {n}행, 바뀜 라벨 {n_swap}건 → {args.db}")
+
+
+def cmd_lis_run(args) -> None:
+    """'LIS에 연결됐다고 가정' — SQLite 어댑터에서 읽어 검토 워크리스트 생성."""
+    from .lis import SQLiteLISAdapter
+    cfg = load_config(args.config)
+    adapter = SQLiteLISAdapter(args.db)
+    df = adapter.fetch()
+    scored = run_pipeline(df, cfg)
+    wl = worklist(scored, top_k=args.top_k)
+    if args.html:
+        _ensure_dir(args.html)
+        save_html(wl, args.html)
+        print(f"[lis-run] 워크리스트 HTML → {args.html}")
+    if args.evaluate:
+        labels = adapter.fetch_labels()
+        if labels is None:
+            print("[lis-run] labels 테이블 없음 → 평가 생략")
+        else:
+            m = evaluate(scored, labels.reset_index(), top_k=args.top_k or 20)
+            print(format_report(m))
+    with pd.option_context("display.max_colwidth", 60, "display.width", 200):
+        print(wl.head(args.top_k or 15).to_string(index=False))
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="deltatriage",
                                 description="다항목 델타체크 결과검토 트리아지")
@@ -108,6 +166,28 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--seed", type=int, default=42)
     d.add_argument("--top-k", type=int, default=20)
     d.set_defaults(func=cmd_demo)
+
+    ls = sub.add_parser("labset", help="검사종목 엑셀 → 검사실 설정(YAML)")
+    ls.add_argument("--xlsx", required=True, help="검사종목표 엑셀 경로")
+    ls.add_argument("--out", default="config/analytes_mylab.yaml")
+    ls.add_argument("--catalog-sheet", default=None, help="종목 카탈로그 시트명(기본: 첫 시트)")
+    ls.add_argument("--bv-sheet", default=None, help="생물학적변이 시트명(기본: 둘째 시트)")
+    ls.set_defaults(func=cmd_labset)
+
+    ml = sub.add_parser("mock-lis", help="LIS 결과 테이블 모의 SQLite 생성(임상화학). "
+                                         "전역 --config 로 검사실 설정 지정")
+    ml.add_argument("--db", default="data/mocklis.sqlite")
+    ml.add_argument("--patients", type=int, default=500)
+    ml.add_argument("--swap-rate", type=float, default=0.03)
+    ml.add_argument("--seed", type=int, default=42)
+    ml.set_defaults(func=cmd_mock_lis)
+
+    lr = sub.add_parser("lis-run", help="LIS(SQLite) 연결 가정 → 검토 워크리스트")
+    lr.add_argument("--db", default="data/mocklis.sqlite")
+    lr.add_argument("--html", default=None)
+    lr.add_argument("--top-k", type=int, default=None)
+    lr.add_argument("--evaluate", action="store_true", help="labels 테이블로 성능 평가")
+    lr.set_defaults(func=cmd_lis_run)
     return p
 
 

@@ -41,16 +41,23 @@ risk_levels:
   yellow: 4.0    # 주의
   red: 8.0       # 우선검토
 
+# 개인 내 안정 지표(검체 바뀜 감별의 강한 신호). CBC는 MCV/MCH/MCHC — 검사실 델타표도
+# 이들에 가장 좁은 ±5%를 부여(그 자체가 판별력 근거). 원인범주 태그에서 이 집합을 사용.
+stable_analytes: [MCV, MCH, MCHC]
+
+# 델타값(delta.method=percent, limit=±%)은 검사실 실제 진단혈액 델타표(Delta_진단혈액)에서 옴.
+#   MCV/MCH/MCHC에 가장 좁은 ±5%를 준 것은 이들이 개인 내 안정 지표라 작은 변화도
+#   검체 바뀜의 강한 신호이기 때문 — weight를 높인 근거와 일치. RDW는 검사실 미적용(→rcv).
 analytes:
-  Hb:   {unit: "g/dL",     cva: 1.5, cvi: 2.85, weight: 1.0}
-  Hct:  {unit: "%",        cva: 1.5, cvi: 2.7,  weight: 1.0}
-  RBC:  {unit: "10^6/uL",  cva: 1.5, cvi: 3.2,  weight: 1.0}
-  MCV:  {unit: "fL",       cva: 1.0, cvi: 1.4,  weight: 2.5}   # 안정 지표
-  MCH:  {unit: "pg",       cva: 1.0, cvi: 1.4,  weight: 2.0}   # 안정 지표
-  MCHC: {unit: "g/dL",     cva: 1.0, cvi: 1.06, weight: 2.0}   # 안정 지표
-  RDW:  {unit: "%",        cva: 2.0, cvi: 3.5,  weight: 1.5}
-  PLT:  {unit: "10^3/uL",  cva: 3.0, cvi: 9.1,  weight: 0.7}
-  WBC:  {unit: "10^3/uL",  cva: 3.0, cvi: 11.4, weight: 0.7}
+  Hb:   {unit: "g/dL",     cva: 1.5, cvi: 2.85, weight: 1.0, delta: {method: percent, limit: 20}}
+  Hct:  {unit: "%",        cva: 1.5, cvi: 2.7,  weight: 1.0, delta: {method: percent, limit: 20}}
+  RBC:  {unit: "10^6/uL",  cva: 1.5, cvi: 3.2,  weight: 1.0, delta: {method: percent, limit: 40}}
+  MCV:  {unit: "fL",       cva: 1.0, cvi: 1.4,  weight: 2.5, delta: {method: percent, limit: 5}}   # 안정 지표
+  MCH:  {unit: "pg",       cva: 1.0, cvi: 1.4,  weight: 2.0, delta: {method: percent, limit: 5}}   # 안정 지표
+  MCHC: {unit: "g/dL",     cva: 1.0, cvi: 1.06, weight: 2.0, delta: {method: percent, limit: 5}}   # 안정 지표
+  RDW:  {unit: "%",        cva: 2.0, cvi: 3.5,  weight: 1.5}                                        # 검사실 델타 미적용→rcv
+  PLT:  {unit: "10^3/uL",  cva: 3.0, cvi: 9.1,  weight: 0.7, delta: {method: percent, limit: 40}}
+  WBC:  {unit: "10^3/uL",  cva: 3.0, cvi: 11.4, weight: 0.7, delta: {method: percent, limit: 45}}
 
 # 단일 검체 내부 정합성 점검(지표 항등식). 상대오차 허용치.
 # 참고: 완전한 검체 바뀜(WBIT)은 '다른 사람의 정합적 값'이라 내부 정합성은 통과한다.

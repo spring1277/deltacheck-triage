@@ -45,6 +45,9 @@ class Config:
     moving_average_stat: str = "mean"             # mean | median (이상치에 강함)
     logic_rules: list = field(default_factory=list)   # 항목 간 논리검사 규칙
     risk_levels: Dict[str, float] = field(default_factory=dict)  # 3단계 플래그 임계
+    # 개인 내 '안정 지표'(검체 바뀜 감별의 강한 신호). CBC=MCV/MCH/MCHC,
+    # 임상화학=개체변이지수(CVI/CVG)가 낮은 항목. 비면 CBC 기본값 사용.
+    stable_analytes: list = field(default_factory=list)
     _rcv_cache: Dict[str, float] = field(default_factory=dict)
 
     def rcv(self, analyte: str) -> float:
@@ -61,9 +64,13 @@ def load_config(path: str | None = None) -> Config:
     path = path or _DEFAULT_CONFIG
     with open(path, "r", encoding="utf-8") as fh:
         raw = yaml.safe_load(fh)
+    def _num(a, key):
+        v = a.get(key)
+        return float(v) if v is not None else 0.0
+
     analytes = {
-        name: AnalyteSpec(name=name, unit=a["unit"], cva=float(a["cva"]),
-                          cvi=float(a["cvi"]), weight=float(a["weight"]),
+        name: AnalyteSpec(name=name, unit=a.get("unit", ""), cva=_num(a, "cva"),
+                          cvi=_num(a, "cvi"), weight=float(a.get("weight", 1.0)),
                           delta=a.get("delta"))
         for name, a in raw["analytes"].items()
     }
@@ -81,4 +88,5 @@ def load_config(path: str | None = None) -> Config:
         moving_average_stat=str(delta_section.get("moving_average_stat", "mean")),
         logic_rules=list(raw.get("logic_rules", []) or []),
         risk_levels={k: float(v) for k, v in (raw.get("risk_levels") or {}).items()},
+        stable_analytes=list(raw.get("stable_analytes", []) or []),
     )
