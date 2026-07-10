@@ -52,8 +52,11 @@ analytes:
   AT_III:     {unit: "%",     weight: 1.0, delta: {method: percent, limit: 45}}
   PFA_P2Y12:  {unit: "%",     weight: 0.8, delta: {method: percent, limit: 40}}
 
-# 감별 %는 합(≈100%)이라 항목 간 상관이 큼 → 정합성 규칙은 검사실 정책에 맞춰 추가 가능(기본 미설정).
-consistency: {}
+# CBC 지표 항등식 정합성(분석기 오류·입력 오류 보조 신호). 감별 %는 정책에 맞춰 추가 가능.
+consistency:
+  hct_from_rbc_mcv_tol: 0.03    # Hct(%)  ≈ RBC * MCV / 10
+  hb_from_rbc_mch_tol:  0.03    # Hb(g/dL) ≈ RBC * MCH / 10
+  mchc_from_hb_hct_tol: 0.03    # MCHC     ≈ Hb / Hct * 100
 
 scoring:
   exceedance_cap: 5.0

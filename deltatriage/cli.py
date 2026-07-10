@@ -79,6 +79,28 @@ def cmd_demo(args) -> None:
     print("데모 산출물: data/demo.csv, reports/worklist.html")
 
 
+def _hemato_config_path() -> str:
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "config", "analytes_hemato.yaml")
+
+
+def cmd_hemato_demo(args) -> None:
+    """진단혈액 전체 패널(CBC+감별+응고) 합성→스코어→평가→HTML 일괄."""
+    from . import hematosynth
+    cfg = load_config(args.config or _hemato_config_path())
+    df = hematosynth.generate(n_patients=args.patients, swap_rate=args.swap_rate, seed=args.seed)
+    _ensure_dir("data/hemato_demo.csv")
+    df.to_csv("data/hemato_demo.csv", index=False, encoding="utf-8-sig")
+    unlabeled, labels = hematosynth.split_labels(df)
+    scored = run_pipeline(unlabeled, cfg)
+    wl = worklist(scored)
+    _ensure_dir("reports/hemato_worklist.html")
+    save_html(wl, "reports/hemato_worklist.html")
+    m = evaluate(scored, labels, top_k=args.top_k)
+    print(format_report(m))
+    print("데모 산출물: data/hemato_demo.csv, reports/hemato_worklist.html")
+
+
 def cmd_labset(args) -> None:
     """검사종목 엑셀 → 검사실 설정(YAML) 변환."""
     from .labset import convert, write_yaml
@@ -92,19 +114,22 @@ def cmd_labset(args) -> None:
 
 
 def cmd_mock_lis(args) -> None:
-    """LIS 결과 테이블을 흉내낸 SQLite 모의본 생성(임상화학 패널)."""
-    from . import chemsynth
+    """LIS 결과 테이블을 흉내낸 SQLite 모의본 생성(임상화학 또는 진단혈액 패널)."""
     from .lis import build_mock_lis
     if not args.config:
         raise SystemExit("[mock-lis] 전역 --config 로 검사실 설정 YAML을 지정하세요 "
                          "(예: --config config/analytes_mylab.yaml).")
+    if args.source == "hemato":
+        from . import hematosynth as syn
+    else:
+        from . import chemsynth as syn
     with open(args.config, "r", encoding="utf-8") as fh:
         raw = yaml.safe_load(fh)
     ana = raw["analytes"]
-    panel = [a for a in chemsynth.default_panel() if a in ana]
+    panel = [a for a in syn.default_panel() if a in ana]
     codes = {a: ana[a].get("code", "") for a in panel}
     units = {a: ana[a].get("unit", "") for a in panel}
-    df = chemsynth.generate(n_patients=args.patients, swap_rate=args.swap_rate, seed=args.seed)
+    df = syn.generate(n_patients=args.patients, swap_rate=args.swap_rate, seed=args.seed)
     _ensure_dir(args.db)
     n = build_mock_lis(df, args.db, panel, codes=codes, units=units)
     n_swap = int(df["is_swap"].sum())
@@ -167,6 +192,14 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--top-k", type=int, default=20)
     d.set_defaults(func=cmd_demo)
 
+    hd = sub.add_parser("hemato-demo", help="진단혈액 전체(CBC+감별+응고) 합성→평가→HTML. "
+                                            "전역 --config 없으면 analytes_hemato.yaml 사용")
+    hd.add_argument("--patients", type=int, default=500)
+    hd.add_argument("--swap-rate", type=float, default=0.03)
+    hd.add_argument("--seed", type=int, default=42)
+    hd.add_argument("--top-k", type=int, default=20)
+    hd.set_defaults(func=cmd_hemato_demo)
+
     ls = sub.add_parser("labset", help="검사종목 엑셀 → 검사실 설정(YAML)")
     ls.add_argument("--xlsx", required=True, help="검사종목표 엑셀 경로")
     ls.add_argument("--out", default="config/analytes_mylab.yaml")
@@ -177,6 +210,8 @@ def build_parser() -> argparse.ArgumentParser:
     ml = sub.add_parser("mock-lis", help="LIS 결과 테이블 모의 SQLite 생성(임상화학). "
                                          "전역 --config 로 검사실 설정 지정")
     ml.add_argument("--db", default="data/mocklis.sqlite")
+    ml.add_argument("--source", choices=["chem", "hemato"], default="chem",
+                    help="합성 패널 종류(chem=임상화학, hemato=진단혈액)")
     ml.add_argument("--patients", type=int, default=500)
     ml.add_argument("--swap-rate", type=float, default=0.03)
     ml.add_argument("--seed", type=int, default=42)

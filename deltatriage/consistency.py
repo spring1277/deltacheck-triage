@@ -28,18 +28,19 @@ def check_consistency(df: pd.DataFrame, cfg: Config) -> pd.DataFrame:
             if bad:
                 violations[i].append(label)
 
+    # 규칙은 관련 컬럼이 있고 해당 허용치가 설정된 경우에만 적용(미설정 시 건너뜀).
     # Hct(%) ≈ RBC(10^6/uL) * MCV(fL) / 10
-    if {"Hct", "RBC", "MCV"}.issubset(cols):
+    if {"Hct", "RBC", "MCV"}.issubset(cols) and "hct_from_rbc_mcv_tol" in tol:
         est = df["RBC"] * df["MCV"] / 10.0
         flag(_rel_err(df["Hct"], est) > tol["hct_from_rbc_mcv_tol"], "Hct≠RBC·MCV/10")
 
     # Hb(g/dL) ≈ RBC(10^6/uL) * MCH(pg) / 10
-    if {"Hb", "RBC", "MCH"}.issubset(cols):
+    if {"Hb", "RBC", "MCH"}.issubset(cols) and "hb_from_rbc_mch_tol" in tol:
         est = df["RBC"] * df["MCH"] / 10.0
         flag(_rel_err(df["Hb"], est) > tol["hb_from_rbc_mch_tol"], "Hb≠RBC·MCH/10")
 
     # MCHC ≈ Hb / Hct * 100
-    if {"MCHC", "Hb", "Hct"}.issubset(cols):
+    if {"MCHC", "Hb", "Hct"}.issubset(cols) and "mchc_from_hb_hct_tol" in tol:
         est = df["Hb"] / df["Hct"] * 100.0
         flag(_rel_err(df["MCHC"], est) > tol["mchc_from_hb_hct_tol"], "MCHC≠Hb/Hct·100")
 

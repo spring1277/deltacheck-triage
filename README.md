@@ -4,7 +4,7 @@
 > 그중 **검체 바뀜(WBIT, wrong blood in tube)이 의심되는 검체**를 *왜 의심되는지 근거와 함께* 표시하는
 > 의사결정 지원 도구.
 
-[![tests](https://img.shields.io/badge/tests-29%20passed-brightgreen)](tests) [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![tests](https://img.shields.io/badge/tests-34%20passed-brightgreen)](tests) [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 ---
 
@@ -36,7 +36,8 @@
 
 ```bash
 pip install -r requirements.txt
-python -m deltatriage.cli demo          # 합성데이터 생성→스코어→성능평가→HTML 워크리스트
+python -m deltatriage.cli demo          # CBC 합성데이터 생성→스코어→성능평가→HTML 워크리스트
+python -m deltatriage.cli hemato-demo   # 진단혈액 전체(CBC+감별+응고) 데모
 ```
 
 개별 단계:
@@ -75,6 +76,10 @@ HGB/HCT ±20%, MCV/MCH/MCHC ±5%, PLT ±40%)를 적용한 결과:
 동시에 벗어나는 검체 바뀜은 **다항목 점수가 더 확실히 상위로 분리**합니다.
 (임상화학 패널 LIS 연동 데모는 PR-AUC 0.649 vs 0.356, PPV@20 75% vs 45% — 아래 참조.)
 
+**진단혈액 전체(CBC+감별+응고) 데모** `hemato-demo`: PR-AUC **0.666** vs 0.581.
+전체 패널·실제 델타에서는 단일항목 델타의 성능도 함께 오르지만(여러 항목이 동시 이탈),
+다항목 점수가 안정 지표(MCV/MCH/MCHC ±5%)를 근거로 검체 바뀜을 더 정확히 상위 분리합니다.
+
 > **정직성 고지**: 위 수치는 **합성(simulated) WBIT** 기준이며 **실제 임상 성능이 아닙니다**.
 > 실제 검증은 후향(정정보고·재채혈·incident log 사례) → silent prospective 순으로 필요합니다.
 > [docs/model_card.md](docs/model_card.md) 참조.
@@ -89,16 +94,17 @@ deltatriage/            # 패키지
   logic.py              # 항목 간 논리검사(생리학적 모순 조합)
   score.py              # 다항목 위험점수 + 3단계 등급 + 원인범주 + 설명 + 워크리스트
   synth.py              # 합성 CBC(환자군 다양성) + 검체바뀜/임상이벤트 주입
+  hematosynth.py        # 합성 진단혈액 전체(CBC+감별+응고) + 전체행 검체바뀜 주입
   chemsynth.py          # 합성 임상화학 패널(아형 다양성) + 검체바뀜 주입
   labset.py             # 검사종목 엑셀 → 검사실 설정(YAML) 변환기(델타·CVA/CVI·안정지표)
   lis.py                # LIS 연결 계층(추상 어댑터 + SQLite 모의 백엔드)
   evaluate.py           # PR-AUC·PPV@K·워크로드 비교
   report.py             # HTML 워크리스트(우선검토/주의/관찰 3단계)
-  cli.py                # synth/run/evaluate/demo/labset/mock-lis/lis-run
+  cli.py                # synth/run/evaluate/demo/hemato-demo/labset/mock-lis/lis-run
 config/analytes.yaml        # CBC 데모 설정(합성기와 짝) — 실제 진단혈액 델타 반영
 config/analytes_hemato.yaml # 진단혈액 전체 lab-set(CBC+감별+응고, 실제 델타)
 config/analytes_labset_example.yaml  # 임상화학 지정 델타 예시
-tests/                  # pytest (29 tests)
+tests/                  # pytest (34 tests)
 docs/                   # MVP 명세·데이터사전·모델카드
 ```
 
@@ -162,6 +168,10 @@ python -m deltatriage.cli --config config/analytes_mylab.yaml mock-lis --db data
 # LIS(SQLite)에서 읽어 검토 워크리스트 생성 (+정답 라벨로 성능 평가)
 python -m deltatriage.cli --config config/analytes_mylab.yaml lis-run --db data/mocklis.sqlite \
     --html reports/lis_worklist.html --top-k 20 --evaluate
+
+# 진단혈액 패널로도 동일한 LIS 경로(--source hemato)
+python -m deltatriage.cli --config config/analytes_hemato.yaml mock-lis --source hemato --db data/hemato_lis.sqlite
+python -m deltatriage.cli --config config/analytes_hemato.yaml lis-run --db data/hemato_lis.sqlite --evaluate
 ```
 
 실전에서는 병원 LIS의 **DB view / HL7 ORU / 정기 CSV export** 중 하나에 맞춰 `LISAdapter.fetch()`만
