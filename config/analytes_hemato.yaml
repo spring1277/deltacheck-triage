@@ -16,6 +16,11 @@ delta:
 # 가장 좁은 ±5%를 부여 — 그 자체가 판별력 근거.
 stable_analytes: [MCV, MCH, MCHC]
 
+# WBIT 규칙(설명가능): 안정 지표(MCV/MCH/MCHC) 3개 모두 동시 델타 초과 → 검체 바뀜 의심.
+#   실측 정상 오탐 ~0%로 특이도 높음.
+wbit_rule:
+  min_stable_exceed: 3
+
 logic_rules:
   - name: "MCHC 과높음(간섭/구상적혈구/오류 의심)"
     all: [{analyte: MCHC, op: gt, value: 37.0}]

@@ -60,8 +60,9 @@ def _swap():
         {"patient_id": "P1", "sample_id": "S1", "collected_at": "2026-01-01T08:00:00",
          "Hb": 14.0, "Hct": 42.0, "RBC": 4.67, "MCV": 90, "MCH": 30, "MCHC": 33.3,
          "RDW": 13, "PLT": 250, "WBC": 7.0},
+        # 다른 사람 검체(WBIT): 안정 지표 MCV/MCH/MCHC가 모두 ±5% 크게 이탈(내부정합적).
         {"patient_id": "P1", "sample_id": "S2", "collected_at": "2026-01-02T08:00:00",
-         "Hb": 9.5, "Hct": 30.0, "RBC": 4.3, "MCV": 70, "MCH": 22, "MCHC": 31.7,
+         "Hb": 9.5, "Hct": 31.7, "RBC": 4.53, "MCV": 70, "MCH": 21, "MCHC": 30.0,
          "RDW": 17, "PLT": 480, "WBC": 12.0},
     ])
 

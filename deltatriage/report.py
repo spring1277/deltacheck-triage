@@ -14,10 +14,29 @@ th,td{border:1px solid #ddd;padding:6px 8px;text-align:left;vertical-align:top}
 th{background:#f4f6f8;position:sticky;top:0}
 tr:nth-child(even){background:#fafbfc}
 .risk-hi{background:#fde8e8!important} .risk-md{background:#fff6e5!important}
+.wbit-row td:first-child{border-left:4px solid #c0392b}
 .score{font-weight:700;font-variant-numeric:tabular-nums}
 .reason{color:#444;font-size:12px}
+.badge{display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;font-weight:700;white-space:nowrap}
+.badge-delta{background:#fde8a8;color:#7a5b00}
+.badge-wbit{background:#c0392b;color:#fff}
+.muted{color:#bbb}
 .note{margin-top:18px;padding:10px 12px;background:#f0f4ff;border-left:4px solid #4666d6;font-size:12px;color:#333}
+.legend{margin:8px 0 14px;font-size:12px;color:#444}
 """
+
+# 화면 표시용 한글 헤더 라벨.
+_LABELS = {
+    "patient_id": "환자ID", "sample_id": "검체ID", "collected_at": "채취시각",
+    "sex": "성별", "age": "나이", "ward": "병동",
+    "risk_score": "위험점수", "risk_level": "등급",
+    "delta_alarm": "델타경보", "wbit_suspect": "WBIT의심",
+    "n_exceed": "초과항목", "category": "원인범주", "reason": "근거",
+}
+
+
+def _is_true(v) -> bool:
+    return bool(v) and str(v).lower() not in ("false", "0", "nan", "")
 
 
 def _row_class(r: pd.Series, hi: float, md: float) -> str:
@@ -36,10 +55,12 @@ def _row_class(r: pd.Series, hi: float, md: float) -> str:
 def render_html(worklist_df: pd.DataFrame, title: str = "결과검토 트리아지 워크리스트",
                 hi_threshold: float = 8.0, md_threshold: float = 4.0) -> str:
     cols = list(worklist_df.columns)
-    header = "".join(f"<th>{html.escape(str(c))}</th>" for c in cols)
+    header = "".join(f"<th>{html.escape(_LABELS.get(c, c))}</th>" for c in cols)
     body_rows = []
     for _, r in worklist_df.iterrows():
         cls = _row_class(r, hi_threshold, md_threshold)
+        if "wbit_suspect" in worklist_df.columns and _is_true(r.get("wbit_suspect")):
+            cls = (cls + " wbit-row").strip()
         cells = []
         for c in cols:
             v = r[c]
@@ -48,6 +69,12 @@ def render_html(worklist_df: pd.DataFrame, title: str = "결과검토 트리아�
                 cells.append(f'<td class="score">{v}</td>')
             elif c == "reason":
                 cells.append(f'<td class="reason">{html.escape(str(v))}</td>')
+            elif c == "delta_alarm":
+                cells.append('<td>' + ('<span class="badge badge-delta">델타</span>'
+                                       if _is_true(v) else '<span class="muted">—</span>') + '</td>')
+            elif c == "wbit_suspect":
+                cells.append('<td>' + ('<span class="badge badge-wbit">⚠ WBIT</span>'
+                                       if _is_true(v) else '<span class="muted">—</span>') + '</td>')
             else:
                 cells.append(f"<td>{html.escape(str(v))}</td>")
         body_rows.append(f'<tr class="{cls}">' + "".join(cells) + "</tr>")
@@ -56,7 +83,11 @@ def render_html(worklist_df: pd.DataFrame, title: str = "결과검토 트리아�
     return f"""<!doctype html><html lang="ko"><head><meta charset="utf-8">
 <title>{html.escape(title)}</title><style>{_CSS}</style></head><body>
 <h1>{html.escape(title)}</h1>
-<div class="sub">생성: {generated} · 위험도 내림차순 · <b>우선검토</b>(붉은)·<b>주의</b>(노란)·<b>관찰</b> 3단계 · category=의심 원인범주</div>
+<div class="sub">생성: {generated} · 위험도 내림차순 · <b>우선검토</b>(붉은)·<b>주의</b>(노란)·<b>관찰</b> 3단계</div>
+<div class="legend">두 신호는 조치가 다릅니다 —
+<span class="badge badge-delta">델타</span> 결과 자체를 확인(재검·이전값 대조),
+<span class="badge badge-wbit">⚠ WBIT</span> <b>환자 바뀜 의심</b>(안정지표 동시이탈 → 검체ID·채혈 재확인).
+왼쪽 붉은 띠 = WBIT 의심 행.</div>
 <table><thead><tr>{header}</tr></thead><tbody>{''.join(body_rows)}</tbody></table>
 <div class="note">본 목록은 <b>검토 우선순위 보조</b>입니다. 결과의 자동 승인·거부·재채혈 지시를
 하지 않습니다. 검체 바뀜(WBIT)은 <b>의심</b>일 뿐이며, 확정은 재채혈·환자확인 등
