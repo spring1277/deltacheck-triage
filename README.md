@@ -4,7 +4,7 @@
 > 그중 **검체 바뀜(WBIT, wrong blood in tube)이 의심되는 검체**를 *왜 의심되는지 근거와 함께* 표시하는
 > 의사결정 지원 도구.
 
-[![tests](https://img.shields.io/badge/tests-34%20passed-brightgreen)](tests) [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![tests](https://img.shields.io/badge/tests-44%20passed-brightgreen)](tests) [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 ---
 
@@ -183,6 +183,29 @@ python -m deltatriage.cli --config config/analytes_hemato.yaml lis-run --db data
 - 항목·가중치·RCV 파라미터는 `config/analytes.yaml`에서 **기관별로 조정**.
 - CBC(진단혈액)·임상화학 모두 지원. 진단혈액 전체(CBC+감별+응고 19항목)는 [config/analytes_hemato.yaml](config/analytes_hemato.yaml),
   임상화학은 검사종목 엑셀을 `labset`으로 변환하면 78항목이 자동 반영.
+
+## WBIT 전용 트리아지 워크플로
+
+일반 위험도 워크리스트와 별도로 WBIT 후보만 검토하려면 다음 명령을 사용합니다.
+
+```bash
+deltatriage wbit --csv data/demo.csv \
+  --html reports/wbit_worklist.html \
+  --out reports/wbit_worklist.csv
+```
+
+전용 큐는 유효한 이전값 대비 안정지표 동시이탈을 결정론적으로 분류합니다.
+
+- `P1 / WBIT 의심`: 설정된 동시이탈 기준 충족(기본 CBC는 3/3)
+- `P2 / 경계 검토`: 기준 바로 아래(기본 CBC는 2/3). WBIT 의심 플래그는 켜지지 않음
+- `P3 / WBIT 비시사`: 단일 임상이벤트 등 안정지표 동시이탈이 기준보다 낮음
+- `평가 불가`: 유효한 이전 결과가 없거나 시간창 밖이어서 델타 비교 불가
+
+HTML/CSV에는 `wbit_reason`, 안정지표 동시이탈 수와 비율, 이전값 유효성,
+우선순위, 구조화 설명, 행별 권장 검토 절차가 포함됩니다. 기본 전용 큐에는 P1/P2만
+표시합니다. 권장 절차는 **환자/검체 식별 재확인 → 채혈정보/인접 검체 확인 →
+이전 결과·임상상황 대조 → 기관 SOP에 따른 재채혈/보고 여부 판단** 순서이며,
+시스템은 자동 승인·거부 또는 재채혈 지시를 하지 않습니다.
 
 ## 라이선스
 

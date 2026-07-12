@@ -17,8 +17,9 @@ import yaml
 from .config import load_config
 from .evaluate import evaluate, format_report
 from .pipeline import run_pipeline, worklist
-from .report import save_html
+from .report import save_html, save_wbit_html
 from .synth import generate, split_labels
+from .wbit import wbit_worklist
 
 
 def _ensure_dir(path: str) -> None:
@@ -50,6 +51,25 @@ def cmd_run(args) -> None:
         wl.to_csv(args.out, index=False, encoding="utf-8-sig")
         print(f"[run] 워크리스트 CSV → {args.out}")
     with pd.option_context("display.max_colwidth", 60, "display.width", 200):
+        print(wl.head(args.top_k or 15).to_string(index=False))
+
+
+def cmd_wbit(args) -> None:
+    """Build the dedicated, human-review-only WBIT queue from a CSV export."""
+    cfg = load_config(args.config)
+    df = pd.read_csv(args.csv)
+    unlabeled, _ = split_labels(df)
+    scored = run_pipeline(unlabeled, cfg)
+    wl = wbit_worklist(scored, top_k=args.top_k)
+    if args.html:
+        _ensure_dir(args.html)
+        save_wbit_html(wl, args.html)
+        print(f"[wbit] 전용 HTML → {args.html}")
+    if args.out:
+        _ensure_dir(args.out)
+        wl.to_csv(args.out, index=False, encoding="utf-8-sig")
+        print(f"[wbit] 전용 CSV → {args.out}")
+    with pd.option_context("display.max_colwidth", 60, "display.width", 220):
         print(wl.head(args.top_k or 15).to_string(index=False))
 
 
@@ -179,6 +199,13 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--out", default=None)
     r.add_argument("--top-k", type=int, default=None)
     r.set_defaults(func=cmd_run)
+
+    w = sub.add_parser("wbit", help="CSV → WBIT 전용 트리아지 워크리스트(HTML + CSV)")
+    w.add_argument("--csv", required=True)
+    w.add_argument("--html", default=None)
+    w.add_argument("--out", default=None)
+    w.add_argument("--top-k", type=int, default=None)
+    w.set_defaults(func=cmd_wbit)
 
     e = sub.add_parser("evaluate", help="라벨 데이터로 성능 평가")
     e.add_argument("--csv", required=True)

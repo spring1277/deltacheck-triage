@@ -8,6 +8,7 @@ from .consistency import check_consistency
 from .delta import compute_deltas
 from .logic import check_logic
 from .score import score, worklist
+from .wbit import add_wbit_triage, wbit_worklist
 
 
 def run_pipeline(df: pd.DataFrame, cfg: Config | None = None) -> pd.DataFrame:
@@ -16,6 +17,7 @@ def run_pipeline(df: pd.DataFrame, cfg: Config | None = None) -> pd.DataFrame:
     df = check_consistency(df, cfg)
     df = check_logic(df, cfg)
     df = score(df, cfg)
+    df = add_wbit_triage(df, cfg)
     return df
 
 
@@ -24,4 +26,4 @@ def run_from_csv(csv_path: str, cfg: Config | None = None) -> pd.DataFrame:
     return run_pipeline(df, cfg)
 
 
-__all__ = ["run_pipeline", "run_from_csv", "worklist"]
+__all__ = ["run_pipeline", "run_from_csv", "worklist", "wbit_worklist"]

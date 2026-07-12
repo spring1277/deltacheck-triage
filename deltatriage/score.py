@@ -169,7 +169,7 @@ def worklist(df: pd.DataFrame, top_k: int | None = None) -> pd.DataFrame:
       delta_alarm(델타 경보) — 결과 자체를 확인. wbit_suspect(WBIT 의심) — 환자 바뀜 확인.
     """
     cols = ["patient_id", "sample_id", "collected_at", "risk_score", "risk_level",
-            "delta_alarm", "wbit_suspect", "n_exceed", "category", "reason"]
+            "delta_alarm", "wbit_suspect", "wbit_reason", "n_exceed", "category", "reason"]
     for opt in ("sex", "age", "ward"):
         if opt in df.columns:
             cols.insert(3, opt)

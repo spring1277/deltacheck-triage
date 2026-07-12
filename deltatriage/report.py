@@ -32,6 +32,12 @@ _LABELS = {
     "risk_score": "위험점수", "risk_level": "등급",
     "delta_alarm": "델타경보", "wbit_suspect": "WBIT의심",
     "n_exceed": "초과항목", "category": "원인범주", "reason": "근거",
+    "wbit_priority": "우선순위", "wbit_triage": "WBIT 트리아지",
+    "wbit_reason": "WBIT 근거", "stable_exceedance": "안정지표 동시이탈",
+    "stable_exceedance_count": "이탈 안정지표 수", "stable_analyte_count": "안정지표 수",
+    "prior_result_valid": "이전값 유효", "prior_sample_id": "이전 검체ID",
+    "hours_since_prior": "이전값 간격(시간)", "wbit_explanation": "구조화 설명",
+    "recommended_action": "권장 검토 절차",
 }
 
 
@@ -98,3 +104,21 @@ def render_html(worklist_df: pd.DataFrame, title: str = "결과검토 트리아�
 def save_html(worklist_df: pd.DataFrame, path: str, **kwargs) -> None:
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(render_html(worklist_df, **kwargs))
+
+
+def render_wbit_html(worklist_df: pd.DataFrame,
+                     title: str = "WBIT 전용 트리아지 워크리스트") -> str:
+    """Render the dedicated WBIT queue with an explicit human-review disclaimer."""
+    rendered = render_html(worklist_df, title=title)
+    disclaimer = (
+        '<div class="note"><b>중요:</b> 이 목록은 WBIT 검토 우선순위 보조 자료입니다. '
+        '자동 승인·거부 또는 재채혈 지시를 하지 않으며, 최종 조치는 환자/검체 식별, '
+        '채혈정보와 인접 검체, 이전 결과와 임상상황을 확인한 뒤 기관 SOP에 따라 판단합니다.'
+        '</div>'
+    )
+    return rendered.replace("</body>", disclaimer + "</body>")
+
+
+def save_wbit_html(worklist_df: pd.DataFrame, path: str, **kwargs) -> None:
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(render_wbit_html(worklist_df, **kwargs))
