@@ -100,7 +100,8 @@ deltatriage/            # 패키지
   lis.py                # LIS 연결 계층(추상 어댑터 + SQLite 모의 백엔드)
   evaluate.py           # PR-AUC·PPV@K·워크로드 비교
   report.py             # HTML 워크리스트(우선검토/주의/관찰 3단계)
-  cli.py                # synth/run/evaluate/demo/hemato-demo/labset/mock-lis/lis-run
+  deid.py               # 비식별화(환자ID 가명화 + 식별자 제거, 기관 salt)
+  cli.py                # synth/run/evaluate/demo/hemato-demo/labset/mock-lis/lis-run/wbit/deid
 config/analytes.yaml        # CBC 데모 설정(합성기와 짝) — 실제 진단혈액 델타 반영
 config/analytes_hemato.yaml # 진단혈액 전체 lab-set(CBC+감별+응고, 실제 델타)
 config/analytes_labset_example.yaml  # 임상화학 지정 델타 예시

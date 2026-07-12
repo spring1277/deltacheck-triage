@@ -121,6 +121,22 @@ def cmd_hemato_demo(args) -> None:
     print("데모 산출물: data/hemato_demo.csv, reports/hemato_worklist.html")
 
 
+def cmd_deid(args) -> None:
+    """원본 CSV를 비식별화(환자ID 가명화 + 직접식별자 제거)해 저장."""
+    from .deid import deidentify_csv
+    id_cols = [c.strip() for c in args.id_cols.split(",") if c.strip()]
+    drop_cols = [c.strip() for c in (args.drop or "").split(",") if c.strip()]
+    stats = deidentify_csv(args.__dict__["in"], args.out, id_cols=id_cols,
+                           drop_cols=drop_cols, salt_file=args.salt_file,
+                           map_out=args.map_out)
+    print(f"[deid] {stats['rows']}행 → {args.out}")
+    print(f"[deid] 가명화: {stats['hashed_cols']} / 제거: {stats['dropped_cols']} "
+          f"/ salt: {args.salt_file}")
+    if stats["map_out"]:
+        print(f"[deid] 재식별 매핑({stats.get('unique_ids','?')}개 고유ID) → {stats['map_out']} "
+              f"⚠ 연결정보이므로 분리·보호 보관")
+
+
 def cmd_labset(args) -> None:
     """검사종목 엑셀 → 검사실 설정(YAML) 변환."""
     from .labset import convert, write_yaml
@@ -226,6 +242,15 @@ def build_parser() -> argparse.ArgumentParser:
     hd.add_argument("--seed", type=int, default=42)
     hd.add_argument("--top-k", type=int, default=20)
     hd.set_defaults(func=cmd_hemato_demo)
+
+    di = sub.add_parser("deid", help="원본 CSV 비식별화(환자ID 가명화 + 식별자 제거)")
+    di.add_argument("--in", required=True, help="원본 CSV 경로")
+    di.add_argument("--out", required=True, help="비식별화 결과 CSV 경로")
+    di.add_argument("--id-cols", default="patient_id", help="가명화할 컬럼(쉼표구분)")
+    di.add_argument("--drop", default=None, help="제거할 직접식별자 컬럼(쉼표구분)")
+    di.add_argument("--salt-file", default=".deid_salt", help="기관 salt 파일(없으면 생성)")
+    di.add_argument("--map-out", default=None, help="(선택) 재식별 매핑 CSV — 분리 보관")
+    di.set_defaults(func=cmd_deid)
 
     ls = sub.add_parser("labset", help="검사종목 엑셀 → 검사실 설정(YAML)")
     ls.add_argument("--xlsx", required=True, help="검사종목표 엑셀 경로")

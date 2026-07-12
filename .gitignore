@@ -17,3 +17,9 @@ reports/*.html
 # 공개 저장소에 올리지 않는다. 각 검사실이 `labset` 명령으로 자기 엑셀에서 생성.
 config/analytes_mylab.yaml
 config/analytes_*local*.yaml
+
+# 비식별화 salt(연결키)와 재식별 매핑 — 절대 공개 금지.
+.deid_salt
+*.salt
+*deid_map*.csv
+*_map.csv
