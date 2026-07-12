@@ -54,19 +54,26 @@ def _explain_row(row: pd.Series, cfg: Config, top_n: int = 4) -> str:
     return ", ".join(parts)
 
 
-def _wbit_reason(row: pd.Series, cfg: Config) -> str:
-    """WBIT 의심 근거 — 동시에 이탈한 안정 지표를 나열(검토자가 바로 이해)."""
+def _wbit_parts(row: pd.Series, cfg: Config) -> tuple:
+    """WBIT 근거 산출 — (reason, hits).
+
+    reason: 이탈 안정지표를 델타%와 함께("안정지표 동시이탈: MCV +24%, ...") — 워크리스트 표시용.
+    hits:   이탈 안정지표 이름만("MCV, MCH, MCHC") — wbit 트리아지 설명이 재사용(재계산 없음).
+    이 함수가 '어떤 안정지표가 이탈했는가'의 단일 판정 지점이다.
+    """
     stable = _stable_set(cfg)
-    parts = []
+    names, labeled = [], []
     for a in cfg.analyte_names:
         if a not in stable:
             continue
         v = row.get(f"exc_ratio_{a}", np.nan)
         if pd.notna(v) and float(v) >= 1.0:
+            names.append(a)
             dp = row.get(f"delta_pct_{a}", np.nan)
             dp_txt = f"{dp:+.0f}%" if pd.notna(dp) else "?"
-            parts.append(f"{a} {dp_txt}")
-    return "안정지표 동시이탈: " + ", ".join(parts) if parts else ""
+            labeled.append(f"{a} {dp_txt}")
+    reason = "안정지표 동시이탈: " + ", ".join(labeled) if labeled else ""
+    return reason, ", ".join(names)
 
 
 def _category(row: pd.Series, cfg: Config) -> str:
@@ -116,6 +123,7 @@ def score(df: pd.DataFrame, cfg: Config) -> pd.DataFrame:
     # 안정 지표 동시이탈 수(WBIT 규칙의 근거). 안정 지표 = cfg.stable_analytes(없으면 CBC 기본).
     stable = _stable_set(cfg)
     stable_idx = [i for i, a in enumerate(analytes) if a in stable]
+    n_stable_total = len(stable_idx)
     n_stable_exceed = (exc_ge1[:, stable_idx].sum(axis=1) if stable_idx
                        else np.zeros(len(df), dtype=int))
 
@@ -146,6 +154,7 @@ def score(df: pd.DataFrame, cfg: Config) -> pd.DataFrame:
     df["baseline_score"] = np.round(baseline, 3)
     df["n_exceed"] = n_exceed.astype(int)
     df["n_stable_exceed"] = np.asarray(n_stable_exceed).astype(int)
+    df["n_stable_total"] = int(n_stable_total)
     df["borderline"] = borderline
 
     # ── 두 개의 독립 신호(검토자가 취할 조치가 다름) ──────────────────
@@ -158,7 +167,9 @@ def score(df: pd.DataFrame, cfg: Config) -> pd.DataFrame:
     df["risk_level"] = [_risk_level(s, levels) for s in df["risk_score"]]
     df["category"] = [_category(df.iloc[i], cfg) for i in range(len(df))]
     df["reason"] = [_explain_row(df.iloc[i], cfg) for i in range(len(df))]
-    df["wbit_reason"] = [_wbit_reason(df.iloc[i], cfg) for i in range(len(df))]
+    _parts = [_wbit_parts(df.iloc[i], cfg) for i in range(len(df))]
+    df["wbit_reason"] = [p[0] for p in _parts]
+    df["wbit_stable_hits"] = [p[1] for p in _parts]
     return df
 
 

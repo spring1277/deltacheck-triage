@@ -121,6 +121,24 @@ def cmd_hemato_demo(args) -> None:
     print("데모 산출물: data/hemato_demo.csv, reports/hemato_worklist.html")
 
 
+def cmd_calibrate(args) -> None:
+    """과거 데이터로 하루 검토량에 맞는 위험점수 컷오프를 캘리브레이션."""
+    from .calibrate import calibrate, format_report
+    cfg = load_config(args.config)
+    df = pd.read_csv(args.csv)
+    unlabeled, labels = split_labels(df)
+    scored = run_pipeline(unlabeled, cfg)
+    result = calibrate(scored, capacity_per_day=args.capacity_per_day,
+                       span_days=args.span_days, labels=labels)
+    report = format_report(result)
+    print(report)
+    if args.out:
+        _ensure_dir(args.out)
+        with open(args.out, "w", encoding="utf-8") as fh:
+            fh.write("# 임계값 캘리브레이션\n\n```\n" + report + "\n```\n")
+        print(f"[calibrate] 리포트 → {args.out}")
+
+
 def cmd_deid(args) -> None:
     """원본 CSV를 비식별화(환자ID 가명화 + 직접식별자 제거)해 저장."""
     from .deid import deidentify_csv
@@ -133,8 +151,8 @@ def cmd_deid(args) -> None:
     print(f"[deid] 가명화: {stats['hashed_cols']} / 제거: {stats['dropped_cols']} "
           f"/ salt: {args.salt_file}")
     if stats["map_out"]:
-        print(f"[deid] 재식별 매핑({stats.get('unique_ids','?')}개 고유ID) → {stats['map_out']} "
-              f"⚠ 연결정보이므로 분리·보호 보관")
+        print(f"[deid] 재식별 매핑({stats.get('unique_ids','?')}개 고유ID) -> {stats['map_out']} "
+              f"[주의] 연결정보이므로 분리·보호 보관")
 
 
 def cmd_labset(args) -> None:
@@ -242,6 +260,15 @@ def build_parser() -> argparse.ArgumentParser:
     hd.add_argument("--seed", type=int, default=42)
     hd.add_argument("--top-k", type=int, default=20)
     hd.set_defaults(func=cmd_hemato_demo)
+
+    cb = sub.add_parser("calibrate", help="과거 데이터 → 하루 검토량 기준 위험점수 컷오프 캘리브레이션")
+    cb.add_argument("--csv", required=True)
+    cb.add_argument("--capacity-per-day", type=float, default=None,
+                    help="하루 검토 가능 건수(권장 컷오프 산출)")
+    cb.add_argument("--span-days", type=int, default=None,
+                    help="데이터 기간(일). 없으면 collected_at 범위로 추정")
+    cb.add_argument("--out", default=None, help="(선택) 마크다운 리포트 경로")
+    cb.set_defaults(func=cmd_calibrate)
 
     di = sub.add_parser("deid", help="원본 CSV 비식별화(환자ID 가명화 + 식별자 제거)")
     di.add_argument("--in", required=True, help="원본 CSV 경로")

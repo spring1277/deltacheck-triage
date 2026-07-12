@@ -49,13 +49,16 @@ LIS/미들웨어/장비에서 필요한 컬럼을 CSV로 export한다: `patient_
   올리지 않는다**(`.gitignore`). 각 검사실이 로컬에서 생성해 쓴다.
 
 ### Step 3 — 과거 데이터로 캘리브레이션
-지난 몇 주 데이터를 돌려 **하루 검토 가능량에 맞게 top-K와 임계값을 조정**한다.
+`calibrate` 명령으로 **하루 검토 가능량(capacity)에 맞는 위험점수 컷오프**를 잡는다.
 ```bash
-python -m deltatriage.cli run --csv 과거데이터.csv --out reports/wl.csv --top-k 20
+python -m deltatriage.cli calibrate --csv 과거데이터.csv --capacity-per-day 10 --out reports/calib.md
 ```
-- 경보가 너무 많으면(alarm fatigue) `risk_levels`·델타 한계·`wbit_rule.min_stable_exceed`를 올린다.
-- WBIT 규칙은 기본적으로 **정상 오탐 ~0%**를 목표로 특이적으로 설정돼 있다(CBC는 안정지표 3/3).
-  검사실 데이터에서 P1(WBIT 의심) 발생률이 검토 가능 범위인지 확인한다.
+여러 검토량(건/일)별 컷오프·경보량(건/1000검체)을 표로 제시하고, 검증셋(is_swap 라벨)이면
+PPV·민감도도 함께 보여준다. 권장 컷오프를 `config`의 `risk_levels`(yellow/red)에 반영하면
+3단계 등급이 실제 검토량과 정렬된다.
+- 경보가 너무 많으면(alarm fatigue) 컷오프·델타 한계·`wbit_rule.min_stable_exceed`를 올린다.
+- WBIT 규칙은 **정상 오탐 ~0%**를 목표로 특이적으로 설정돼 있다(CBC는 안정지표 3/3). `calibrate`
+  요약의 **P1(WBIT) 부하는 컷오프와 무관**하니 그 발생률이 검토 가능 범위인지 별도로 확인한다.
 
 ### Step 4 — shadow(그림자) 운영
 매일(또는 배치로) export → 실행 → 워크리스트를 검토자가 **참고**한다. 기존 결과보고 흐름은

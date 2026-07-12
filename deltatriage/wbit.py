@@ -5,9 +5,6 @@ or orders recollection of a specimen.
 """
 from __future__ import annotations
 
-from typing import Iterable
-
-import numpy as np
 import pandas as pd
 
 from .config import Config
@@ -23,28 +20,22 @@ RECOMMENDED_REVIEW_ACTION = (
 _PRIORITY_ORDER = {"P1": 1, "P2": 2, "P3": 3, "평가 불가": 4}
 
 
-def _stable_analytes(cfg: Config, columns: Iterable[str]) -> list[str]:
-    configured = list(cfg.stable_analytes) or ["MCV", "MCH", "MCHC"]
-    columns = set(columns)
-    return [a for a in configured if f"exc_ratio_{a}" in columns]
-
-
 def _prior_valid(row: pd.Series) -> bool:
     value = row.get("delta_valid", row.get("has_prior", False))
     return bool(value) if pd.notna(value) else False
 
 
-def _triage_row(row: pd.Series, cfg: Config, stable: list[str]) -> dict:
+def _triage_row(row: pd.Series, cfg: Config) -> dict:
+    """우선순위·설명·조치만 부여. 안정지표 이탈 판정은 score.py가 단일 산출한 것을 소비한다.
+
+    (score.py: n_stable_exceed / n_stable_total / wbit_suspect / wbit_stable_hits)
+    """
     valid = _prior_valid(row)
-    exceeded = [
-        a for a in stable
-        if pd.notna(row.get(f"exc_ratio_{a}", np.nan))
-        and float(row[f"exc_ratio_{a}"]) >= 1.0
-    ]
-    count, total = len(exceeded), len(stable)
+    count = int(row.get("n_stable_exceed", 0) or 0)
+    total = int(row.get("n_stable_total", 0) or 0)
     threshold = cfg.wbit_min_stable_exceed
     signal = f"{count}/{total}"
-    names = ", ".join(exceeded) if exceeded else "없음"
+    names = row.get("wbit_stable_hits") or "없음"
 
     if not valid:
         priority, tier = "평가 불가", "이전값 없음/무효"
@@ -52,7 +43,7 @@ def _triage_row(row: pd.Series, cfg: Config, stable: list[str]) -> dict:
             f"유효한 이전 결과가 없어 안정지표 동시이탈({signal})을 평가할 수 없음. "
             "현재 결과만으로 WBIT를 판단하지 않음."
         )
-    elif count >= threshold:
+    elif bool(row.get("wbit_suspect", False)):          # score.py의 WBIT 판정을 그대로 신뢰
         priority, tier = "P1", "WBIT 의심"
         explanation = (
             f"유효한 이전 결과 대비 안정지표 {signal} 동시이탈({names}); "
@@ -84,10 +75,9 @@ def _triage_row(row: pd.Series, cfg: Config, stable: list[str]) -> dict:
 
 
 def add_wbit_triage(df: pd.DataFrame, cfg: Config) -> pd.DataFrame:
-    """Add deterministic WBIT triage fields to every scored specimen row."""
+    """점수 산출 결과에 WBIT 우선순위/설명/조치를 부착(안정지표 판정은 score.py 소비)."""
     out = df.copy()
-    stable = _stable_analytes(cfg, out.columns)
-    records = [_triage_row(row, cfg, stable) for _, row in out.iterrows()]
+    records = [_triage_row(row, cfg) for _, row in out.iterrows()]
     triage = pd.DataFrame(records, index=out.index)
     for column in triage.columns:
         out[column] = triage[column]

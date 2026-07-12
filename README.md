@@ -4,7 +4,7 @@
 > 그중 **검체 바뀜(WBIT, wrong blood in tube)이 의심되는 검체**를 *왜 의심되는지 근거와 함께* 표시하는
 > 의사결정 지원 도구.
 
-[![tests](https://img.shields.io/badge/tests-44%20passed-brightgreen)](tests) [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![tests](https://img.shields.io/badge/tests-53%20passed-brightgreen)](tests) [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 ---
 
@@ -101,11 +101,12 @@ deltatriage/            # 패키지
   evaluate.py           # PR-AUC·PPV@K·워크로드 비교
   report.py             # HTML 워크리스트(우선검토/주의/관찰 3단계)
   deid.py               # 비식별화(환자ID 가명화 + 식별자 제거, 기관 salt)
-  cli.py                # synth/run/evaluate/demo/hemato-demo/labset/mock-lis/lis-run/wbit/deid
+  calibrate.py          # 하루 검토량 기준 위험점수 컷오프 캘리브레이션
+  cli.py                # synth/run/evaluate/demo/hemato-demo/labset/mock-lis/lis-run/wbit/calibrate/deid
 config/analytes.yaml        # CBC 데모 설정(합성기와 짝) — 실제 진단혈액 델타 반영
 config/analytes_hemato.yaml # 진단혈액 전체 lab-set(CBC+감별+응고, 실제 델타)
 config/analytes_labset_example.yaml  # 임상화학 지정 델타 예시
-tests/                  # pytest (34 tests)
+tests/                  # pytest (53 tests)
 docs/                   # MVP 명세·데이터사전·모델카드
 ```
 
