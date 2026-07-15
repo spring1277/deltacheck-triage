@@ -52,6 +52,25 @@ def _analyte_from_filename(path: str) -> str:
     return base.strip()
 
 
+def _is_indexish(col) -> bool:
+    """엑셀 저장 시 딸려오는 인덱스 열(빈 헤더·'Unnamed*'·'0' 같은 순수 숫자 헤더)."""
+    cn = _norm(col)
+    return cn == "" or cn.startswith("unnamed") or re.fullmatch(r"\d+", cn) is not None
+
+
+def _guess_value_col(df, cols, meta_cols):
+    """지정·별칭·항목명 매칭 실패 시: 메타/인덱스가 아닌 '유일한 수치 컬럼'을 값으로."""
+    skip = set(meta_cols) | {c for c in cols if _is_indexish(c)}
+    skip |= {c for c in cols if _norm(c) in {_norm(x) for x in _DROP_PII + ["검체명", "진료과"]}}
+    cand = []
+    for c in cols:
+        if c in skip:
+            continue
+        if pd.to_numeric(df[c], errors="coerce").notna().mean() >= 0.6:
+            cand.append(c)
+    return cand[0] if len(cand) == 1 else None
+
+
 def _read_one(path: str, value_col: Optional[str], analyte_col: Optional[str]) -> pd.DataFrame:
     df = pd.read_excel(path)
     cols = list(df.columns)
@@ -60,18 +79,21 @@ def _read_one(path: str, value_col: Optional[str], analyte_col: Optional[str]) -
         raise ValueError(
             f"[{os.path.basename(path)}] 필수 컬럼(등록번호/바코드번호/접수일시)을 못 찾음.\n"
             f"  파일 컬럼: {cols}\n  --value-col 등으로 지정하거나 헤더명을 확인하세요.")
-    # 값 컬럼
-    vcol = value_col or _find(cols, _VALUE_ALIASES)
-    if vcol is None:
-        raise ValueError(
-            f"[{os.path.basename(path)}] 결과값 컬럼을 못 찾음. --value-col 로 지정하세요.\n"
-            f"  파일 컬럼: {cols}")
-    # 항목명
+    # 항목명 먼저 결정(값 컬럼 탐지에 씀)
     if analyte_col and _find(cols, [analyte_col]):
         ac = _find(cols, [analyte_col])
         analyte = str(df[ac].dropna().iloc[0]) if df[ac].notna().any() else _analyte_from_filename(path)
     else:
         analyte = _analyte_from_filename(path)
+
+    # 값 컬럼: ①지정 → ②'결과값' 별칭 → ③항목명과 같은 헤더(예: Cholesterol.xlsx의 'Cholesterol' 열)
+    #          → ④메타/인덱스 아닌 유일 수치 컬럼
+    vcol = (value_col or _find(cols, _VALUE_ALIASES) or _find(cols, [analyte])
+            or _guess_value_col(df, cols, [c for c in m.values() if c]))
+    if vcol is None:
+        raise ValueError(
+            f"[{os.path.basename(path)}] 결과값 컬럼을 못 찾음. --value-col 로 지정하세요.\n"
+            f"  파일 컬럼: {cols}")
 
     out = pd.DataFrame()
     for k in _META:
