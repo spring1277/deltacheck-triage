@@ -71,7 +71,23 @@ def _guess_value_col(df, cols, meta_cols):
     return cand[0] if len(cand) == 1 else None
 
 
-def _read_one(path: str, value_col: Optional[str], analyte_col: Optional[str]) -> pd.DataFrame:
+def _common_prefix(paths) -> str:
+    """파일명(확장자 제외)들의 공통 접두사. 예: '검사항목별결과관리-'."""
+    stems = [os.path.splitext(os.path.basename(p))[0] for p in paths]
+    if len(stems) < 2:
+        return ""
+    pre = os.path.commonprefix(stems)
+    # 실제 접두사만 인정: 마지막 구분자(-, _, 공백)까지로 제한.
+    #   'AST'·'ALT'의 공통 'A' 같은 우연한 겹침은 구분자가 없어 제거되지 않음.
+    m = re.search(r"^.*[-_ ]", pre)
+    pre = m.group(0) if m else ""
+    if not pre or any(s == pre for s in stems):
+        return ""
+    return pre
+
+
+def _read_one(path: str, value_col: Optional[str], analyte_col: Optional[str],
+              prefix: str = "") -> pd.DataFrame:
     df = pd.read_excel(path)
     cols = list(df.columns)
     m = {k: _find(cols, v) for k, v in _ALIASES.items()}
@@ -79,12 +95,14 @@ def _read_one(path: str, value_col: Optional[str], analyte_col: Optional[str]) -
         raise ValueError(
             f"[{os.path.basename(path)}] 필수 컬럼(등록번호/바코드번호/접수일시)을 못 찾음.\n"
             f"  파일 컬럼: {cols}\n  --value-col 등으로 지정하거나 헤더명을 확인하세요.")
-    # 항목명 먼저 결정(값 컬럼 탐지에 씀)
+    # 항목명 먼저 결정(값 컬럼 탐지에 씀). 파일명 공통 접두사는 제거.
     if analyte_col and _find(cols, [analyte_col]):
         ac = _find(cols, [analyte_col])
         analyte = str(df[ac].dropna().iloc[0]) if df[ac].notna().any() else _analyte_from_filename(path)
     else:
         analyte = _analyte_from_filename(path)
+    if prefix and analyte.startswith(prefix):
+        analyte = analyte[len(prefix):].strip(" -_")
 
     # 값 컬럼: ①지정 → ②'결과값' 별칭 → ③항목명과 같은 헤더(예: Cholesterol.xlsx의 'Cholesterol' 열)
     #          → ④메타/인덱스 아닌 유일 수치 컬럼
@@ -105,12 +123,13 @@ def _read_one(path: str, value_col: Optional[str], analyte_col: Optional[str]) -
 
 def ingest_dir(xlsx_dir: str, out_path: str, value_col: Optional[str] = None,
                analyte_col: Optional[str] = None, salt_file: str = ".deid_salt",
-               map_out: Optional[str] = None) -> dict:
+               map_out: Optional[str] = None, strip_prefix: Optional[str] = None) -> dict:
     """폴더 내 검사항목별 엑셀 → 검체 단위 wide + 비식별화 CSV로 저장."""
     files = sorted(glob.glob(os.path.join(xlsx_dir, "*.xls*")))
     if not files:
         raise SystemExit(f"[ingest] {xlsx_dir} 에 엑셀 파일이 없습니다.")
-    longs = [_read_one(f, value_col, analyte_col) for f in files]
+    prefix = strip_prefix if strip_prefix is not None else _common_prefix(files)
+    longs = [_read_one(f, value_col, analyte_col, prefix) for f in files]
     long = pd.concat(longs, ignore_index=True)
 
     meta = long.groupby("sample_id", as_index=False).agg(
@@ -129,7 +148,8 @@ def ingest_dir(xlsx_dir: str, out_path: str, value_col: Optional[str] = None,
     result.to_csv(out_path, index=False, encoding="utf-8-sig")
 
     stats = {"files": len(files), "analytes": analytes, "samples": len(result),
-             "patients": int(merged["patient_id"].nunique()), "out": out_path, "map_out": None}
+             "patients": int(merged["patient_id"].nunique()), "out": out_path,
+             "map_out": None, "prefix": prefix}
     if map_out:
         mp = merged[["patient_raw", "patient_id"]].drop_duplicates()
         mp.columns = ["original", "pseudonym"]

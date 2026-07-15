@@ -68,3 +68,20 @@ def test_ingest_ambiguous_value_raises(tmp_path):
         assert False, "값 컬럼 모호 시 에러가 나야 함"
     except ValueError as e:
         assert "값A" in str(e) and "값B" in str(e)   # 컬럼 목록을 알려줌
+
+
+def test_ingest_strips_common_filename_prefix(tmp_path):
+    """파일명 공통 접두사(검사항목별결과관리-)를 자동 제거해 항목명만 남긴다."""
+    xd = tmp_path / "x"; xd.mkdir()
+    for a, vals in [("ALP", [80, 240]), ("Cholesterol", [190, 205])]:
+        pd.DataFrame([
+            ["2026-05-01T09:00:00", "B001", "M100", "홍", "M", 60, "71", vals[0]],
+            ["2026-05-05T09:00:00", "B002", "M100", "홍", "M", 60, "71", vals[1]],
+        ], columns=["접수일시", "바코드번호", "등록번호", "성명", "성별", "나이", "병동/병실", a]).to_excel(
+            xd / f"검사항목별결과관리-{a}.xlsx", index=False)
+    out = tmp_path / "w.csv"
+    s = ingest_dir(str(xd), str(out), salt_file=str(tmp_path / ".salt"))
+    d = pd.read_csv(out)
+    assert "ALP" in d.columns and "Cholesterol" in d.columns
+    assert not any(str(c).startswith("검사항목별결과관리") for c in d.columns)
+    assert s["prefix"].startswith("검사항목별결과관리")

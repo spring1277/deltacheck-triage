@@ -143,9 +143,12 @@ def cmd_ingest(args) -> None:
     """검사항목별 엑셀 폴더 → 검체 단위 wide + 비식별화 CSV(등록번호 가명화, 성명·의뢰의사 제거)."""
     from .ingest import ingest_dir
     s = ingest_dir(args.xlsx_dir, args.out, value_col=args.value_col,
-                   analyte_col=args.analyte_col, salt_file=args.salt_file, map_out=args.map_out)
+                   analyte_col=args.analyte_col, salt_file=args.salt_file,
+                   map_out=args.map_out, strip_prefix=args.strip_prefix)
     print(f"[ingest] 파일 {s['files']}개 → 검체 {s['samples']}건 / 환자 {s['patients']}명 / "
           f"항목 {len(s['analytes'])}개 → {s['out']}")
+    if s.get("prefix"):
+        print(f"[ingest] 파일명 공통 접두사 제거: '{s['prefix']}'")
     print(f"[ingest] 항목: {s['analytes']}")
     print("[ingest] 등록번호=해시 가명화, 성명·의뢰의사 제거됨.")
     if s["map_out"]:
@@ -289,6 +292,8 @@ def build_parser() -> argparse.ArgumentParser:
     ig.add_argument("--value-col", default=None, help="결과값 컬럼명(자동탐지 실패 시 지정)")
     ig.add_argument("--analyte-col", default=None,
                     help="항목명 컬럼(미지정 시 파일명을 항목명으로 사용)")
+    ig.add_argument("--strip-prefix", default=None,
+                    help="파일명 접두사 제거(미지정 시 공통 접두사 자동 감지)")
     ig.add_argument("--salt-file", default=".deid_salt")
     ig.add_argument("--map-out", default=None, help="(선택) 재식별 매핑 CSV — 분리 보관")
     ig.set_defaults(func=cmd_ingest)
