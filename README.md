@@ -101,8 +101,9 @@ deltatriage/            # 패키지
   evaluate.py           # PR-AUC·PPV@K·워크로드 비교
   report.py             # HTML 워크리스트(우선검토/주의/관찰 3단계)
   deid.py               # 비식별화(환자ID 가명화 + 식별자 제거, 기관 salt)
+  ingest.py             # 검사항목별 엑셀 폴더 → 검체 단위 wide + 비식별화(등록번호 해시)
   calibrate.py          # 하루 검토량 기준 위험점수 컷오프 캘리브레이션
-  cli.py                # synth/run/evaluate/demo/hemato-demo/labset/mock-lis/lis-run/wbit/calibrate/deid
+  cli.py                # synth/run/evaluate/demo/hemato-demo/labset/mock-lis/lis-run/wbit/calibrate/deid/ingest
 config/analytes.yaml        # CBC 데모 설정(합성기와 짝) — 실제 진단혈액 델타 반영
 config/analytes_hemato.yaml # 진단혈액 전체 lab-set(CBC+감별+응고, 실제 델타)
 config/analytes_labset_example.yaml  # 임상화학 지정 델타 예시

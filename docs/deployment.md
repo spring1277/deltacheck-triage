@@ -31,6 +31,12 @@ LIS/미들웨어/장비에서 필요한 컬럼을 CSV로 export한다: `patient_
   ```bash
   python -m deltatriage.cli deid --in 원본.csv --out deid.csv --drop 이름,연락처
   ```
+- **검사항목별로 엑셀이 나뉘어 있으면**(예: AST.xlsx·ALT.xlsx…, 각 파일에 환자정보 포함) `ingest`가
+  한 번에 검체 단위 wide로 합치고 가명화한다(등록번호→해시 patient_id, 성명·의뢰의사 제거):
+  ```bash
+  python -m deltatriage.cli ingest --xlsx-dir 항목별폴더 --out hist.csv
+  # 결과값 컬럼 자동탐지 실패 시: --value-col 결과값 (또는 --analyte-col 검사항목)
+  ```
   기관 salt(`.deid_salt`, 자동 생성·비공개)로 환자ID를 일관되게 가명화하므로 델타(환자별 시계열)는
   그대로 성립하고, salt 없이는 역추적이 불가능하다. 재식별이 필요하면 `--map-out`으로 매핑을 별도
   파일에 저장하되 **연결정보이므로 분리·보호 보관**한다.

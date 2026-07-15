@@ -139,6 +139,19 @@ def cmd_calibrate(args) -> None:
         print(f"[calibrate] 리포트 → {args.out}")
 
 
+def cmd_ingest(args) -> None:
+    """검사항목별 엑셀 폴더 → 검체 단위 wide + 비식별화 CSV(등록번호 가명화, 성명·의뢰의사 제거)."""
+    from .ingest import ingest_dir
+    s = ingest_dir(args.xlsx_dir, args.out, value_col=args.value_col,
+                   analyte_col=args.analyte_col, salt_file=args.salt_file, map_out=args.map_out)
+    print(f"[ingest] 파일 {s['files']}개 → 검체 {s['samples']}건 / 환자 {s['patients']}명 / "
+          f"항목 {len(s['analytes'])}개 → {s['out']}")
+    print(f"[ingest] 항목: {s['analytes']}")
+    print("[ingest] 등록번호=해시 가명화, 성명·의뢰의사 제거됨.")
+    if s["map_out"]:
+        print(f"[ingest] 재식별 매핑 → {s['map_out']} [주의] 연결정보이므로 분리·보호 보관")
+
+
 def cmd_deid(args) -> None:
     """원본 CSV를 비식별화(환자ID 가명화 + 직접식별자 제거)해 저장."""
     from .deid import deidentify_csv
@@ -269,6 +282,16 @@ def build_parser() -> argparse.ArgumentParser:
                     help="데이터 기간(일). 없으면 collected_at 범위로 추정")
     cb.add_argument("--out", default=None, help="(선택) 마크다운 리포트 경로")
     cb.set_defaults(func=cmd_calibrate)
+
+    ig = sub.add_parser("ingest", help="검사항목별 엑셀 폴더 → 검체 단위 wide + 비식별화 CSV")
+    ig.add_argument("--xlsx-dir", required=True, help="항목별 엑셀이 담긴 폴더")
+    ig.add_argument("--out", required=True, help="결과 wide CSV 경로")
+    ig.add_argument("--value-col", default=None, help="결과값 컬럼명(자동탐지 실패 시 지정)")
+    ig.add_argument("--analyte-col", default=None,
+                    help="항목명 컬럼(미지정 시 파일명을 항목명으로 사용)")
+    ig.add_argument("--salt-file", default=".deid_salt")
+    ig.add_argument("--map-out", default=None, help="(선택) 재식별 매핑 CSV — 분리 보관")
+    ig.set_defaults(func=cmd_ingest)
 
     di = sub.add_parser("deid", help="원본 CSV 비식별화(환자ID 가명화 + 식별자 제거)")
     di.add_argument("--in", required=True, help="원본 CSV 경로")
