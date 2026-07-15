@@ -26,3 +26,8 @@ config/analytes_*local*.yaml
 
 # 지원서 산출물(docx) — 개인정보가 들어갈 수 있어 공개 저장소 제외.
 *.docx
+
+# 실데이터 유래 산출물(가명화됐어도 공개 금지) + 인수인계 메모
+/*.csv
+hist*.csv
+handoff/
