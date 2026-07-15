@@ -40,14 +40,31 @@ def test_ingest_merges_wide_and_deidentifies(tmp_path):
     assert stats["patients"] == 2 and set(stats["analytes"]) == {"AST", "ALT"}
 
 
-def test_ingest_value_col_error_lists_columns(tmp_path):
-    # 결과값 별칭이 없는 파일 → 명확한 에러(컬럼 목록 안내)
+def test_ingest_value_col_named_by_analyte(tmp_path):
+    """실제 export처럼 값 열 헤더가 항목명(Cholesterol.xlsx의 'Cholesterol' 열) + 인덱스열 무시."""
     xd = tmp_path / "x"; xd.mkdir()
-    pd.DataFrame([["2026-05-01", "B001", "M100", 22]],
-                 columns=["접수일시", "바코드번호", "등록번호", "측정치XYZ"]).to_excel(
+    df = pd.DataFrame([
+        [0, "2026-05-01T09:00:00", "B001", "M100", "홍", "M", 60, "71", 190],
+        [1, "2026-05-05T09:00:00", "B002", "M100", "홍", "M", 60, "71", 205],
+    ], columns=["0", "접수일시", "바코드번호", "등록번호", "성명", "성별", "나이",
+                "병동/병실", "Cholesterol"])
+    df.to_excel(xd / "Cholesterol.xlsx", index=True)   # index=True → 빈 헤더 인덱스열 생성
+    out = tmp_path / "w.csv"
+    ingest_dir(str(xd), str(out), salt_file=str(tmp_path / ".salt"))
+    d = pd.read_csv(out)
+    assert "Cholesterol" in d.columns          # 항목명 = 값 열로 인식
+    assert "0" not in d.columns and "Unnamed: 0" not in d.columns  # 인덱스열 무시
+    assert int(d.loc[d.sample_id == "B001", "Cholesterol"].iloc[0]) == 190
+
+
+def test_ingest_ambiguous_value_raises(tmp_path):
+    """메타/인덱스가 아닌 수치 컬럼이 둘 이상이면 자동 결정 불가 → 컬럼 목록 안내 에러."""
+    xd = tmp_path / "x"; xd.mkdir()
+    pd.DataFrame([["2026-05-01", "B001", "M100", 22, 33]],
+                 columns=["접수일시", "바코드번호", "등록번호", "값A", "값B"]).to_excel(
         xd / "AST.xlsx", index=False)
     try:
         ingest_dir(str(xd), str(tmp_path / "w.csv"), salt_file=str(tmp_path / ".salt"))
-        assert False, "결과값 컬럼 부재 시 에러가 나야 함"
+        assert False, "값 컬럼 모호 시 에러가 나야 함"
     except ValueError as e:
-        assert "결과값" in str(e) and "측정치XYZ" in str(e)  # 컬럼 목록을 알려줌
+        assert "값A" in str(e) and "값B" in str(e)   # 컬럼 목록을 알려줌
