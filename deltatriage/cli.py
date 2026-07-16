@@ -121,6 +121,47 @@ def cmd_hemato_demo(args) -> None:
     print("데모 산출물: data/hemato_demo.csv, reports/hemato_worklist.html")
 
 
+def _integrated_config_path() -> str:
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "config", "analytes_integrated.yaml")
+
+
+def cmd_integrated_demo(args) -> None:
+    """통합(진단혈액+임상화학) 합성→draw 단위 교차확인→두 라벨 처분→HTML 일괄.
+
+    같은 환자의 혈액·화학을 다른 바코드·유사 시간대로 생성하고, 두 환자의 draw 전체를
+    교환한 WBIT를 draw 단위로 묶어 잡는다(검체 단위로는 놓치는 교차패턴).
+    """
+    from . import integratedsynth as isyn
+    cfg = load_config(args.config or _integrated_config_path())
+    df = isyn.generate(n_patients=args.patients, swap_rate=args.swap_rate, seed=args.seed)
+    _ensure_dir("data/integrated_demo.csv")
+    df.to_csv("data/integrated_demo.csv", index=False, encoding="utf-8-sig")
+    unlabeled, labels = isyn.split_labels(df)
+    scored = run_pipeline(unlabeled, cfg)
+    wl = worklist(scored)
+    _ensure_dir("reports/integrated_worklist.html")
+    save_html(wl, "reports/integrated_worklist.html")
+
+    # draw(접수시간대) 단위 WBIT 포착 — 혈액+화학을 묶어 평가.
+    m = scored.merge(labels[["sample_id", "is_swap", "draw"]], on="sample_id")
+    swap = set(m.groupby("draw")["is_swap"].max().pipe(lambda x: x[x == 1].index))
+    susp = set(m.groupby("draw")["wbit_suspect"].max().pipe(lambda x: x[x].index))
+    tp = len(swap & susp)
+    n_blood = int((df["panel"] == "hemato").sum())
+    n_chem = int((df["panel"] == "chem").sum())
+    disp = scored["review_disposition"].value_counts().to_dict()
+    print("=== 통합(진단혈액+임상화학) 데모 ===")
+    print(f"검체 {len(df)} (혈액 {n_blood} + 화학 {n_chem}) / 환자 {df['patient_id'].nunique()} "
+          f"/ draw(접수시간대) {df['draw'].nunique()}")
+    print(f"draw 단위 WBIT: 교환 {len(swap)}건 중 포착 {tp}건 "
+          f"(민감도 {round(100 * tp / max(len(swap), 1))}%), WBIT의심 draw {len(susp)}")
+    print(f"검토 처분: 우선 육안 {disp.get('우선 육안', 0)} / "
+          f"자동승인 후보 {disp.get('자동승인 후보', 0)} / 델타없음 {disp.get('델타없음', 0)}")
+    print("* simulated WBIT (실제 임상 성능 아님). 데모 산출물: "
+          "data/integrated_demo.csv, reports/integrated_worklist.html")
+
+
 def cmd_calibrate(args) -> None:
     """과거 데이터로 하루 검토량에 맞는 위험점수 컷오프를 캘리브레이션."""
     from .calibrate import calibrate, format_report
@@ -276,6 +317,14 @@ def build_parser() -> argparse.ArgumentParser:
     hd.add_argument("--seed", type=int, default=42)
     hd.add_argument("--top-k", type=int, default=20)
     hd.set_defaults(func=cmd_hemato_demo)
+
+    idm = sub.add_parser("integrated-demo",
+                         help="통합(진단혈액+임상화학) 합성→draw 교차확인→두 라벨 처분→HTML. "
+                              "전역 --config 없으면 analytes_integrated.yaml 사용")
+    idm.add_argument("--patients", type=int, default=200)
+    idm.add_argument("--swap-rate", type=float, default=0.03)
+    idm.add_argument("--seed", type=int, default=42)
+    idm.set_defaults(func=cmd_integrated_demo)
 
     cb = sub.add_parser("calibrate", help="과거 데이터 → 하루 검토량 기준 위험점수 컷오프 캘리브레이션")
     cb.add_argument("--csv", required=True)

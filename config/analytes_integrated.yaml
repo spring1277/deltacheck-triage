@@ -1,0 +1,121 @@
+# DeltaTriage 통합 설정 — 진단혈액(CBC+감별+응고) + 임상화학을 한 설정에.
+#   실제 검사실은 혈액(EDTA관)·화학(SST관)을 다른 바코드로 유사 시간대에 접수한다.
+#   draw(접수시간대) 단위로 두 패널을 묶어 교차확인(WBIT)한다 → draw_window_hours 설정.
+#   델타값은 일반 예시값(검사실 실값 아님) — 각 검사실이 labset으로 자기 값을 넣는다.
+#   합성기 config/integratedsynth.py 및 데모(`integrated-demo`)와 키가 일치.
+z_score: 1.96
+
+delta:
+  default_method: rcv
+  max_interval_hours: 168
+  baseline: prior
+  moving_average_window: 3
+  moving_average_stat: mean
+
+# 개인 내 안정 지표(검체 바뀜 감별의 강한 신호).
+#   혈액: MCV/MCH/MCHC(가장 좁은 ±5%). 화학: 개체변이지수 낮은 고개인성 항목.
+#   draw 단위로 두 패널의 안정지표를 통합 카운트한다.
+stable_analytes:
+- MCV
+- MCH
+- MCHC
+- Creatinine
+- Albumin (Serum)
+- Protein
+- Calcium (Serum)
+- ALP
+- GGT
+- Uric acid (Serum)
+
+wbit_rule:
+  # draw(접수시간대) 통합 안정지표 3개 이상 동시이탈 → WBIT 의심(고특이도).
+  min_stable_exceed: 3
+  # 같은 환자의 혈액·화학을 4시간 이내면 하나의 draw로 묶어 통합 판정.
+  draw_window_hours: 4
+  # draw 통합 이탈 항목수 >= N → 광범위 다항목 이탈(검체 전체 이상). 유사환자 교환도 폭으로 포착.
+  broad_min_exceed: 6
+
+# 자동승인 후보에서 항상 제외(단일·경계라도 우선 육안) — 즉시조치·패닉 연관 중요 항목.
+protected_analytes:
+- K (Serum)
+- Na (Serum)
+- Calcium (Serum)
+- Glucose
+
+logic_rules:
+- name: "MCHC 과높음(간섭/구상적혈구/오류 의심)"
+  all: [{analyte: MCHC, op: gt, value: 37.0}]
+- name: "MCHC 과낮음(측정오류 의심)"
+  all: [{analyte: MCHC, op: lt, value: 28.0}]
+
+risk_levels:
+  yellow: 4.0
+  red: 8.0
+
+analytes:
+  # ── 진단혈액: CBC ────────────────────────────────────
+  WBC:  {unit: "10^3/uL",  cva: 3.0, cvi: 11.4, weight: 0.7, delta: {method: percent, limit: 45}}
+  RBC:  {unit: "10^6/uL",  cva: 1.5, cvi: 3.2,  weight: 1.0, delta: {method: percent, limit: 40}}
+  Hb:   {unit: "g/dL",     cva: 1.5, cvi: 2.85, weight: 1.0, delta: {method: percent, limit: 20}}
+  Hct:  {unit: "%",        cva: 1.5, cvi: 2.7,  weight: 1.0, delta: {method: percent, limit: 20}}
+  MCV:  {unit: "fL",       cva: 1.0, cvi: 1.4,  weight: 2.5, delta: {method: percent, limit: 5}}
+  MCH:  {unit: "pg",       cva: 1.0, cvi: 1.4,  weight: 2.0, delta: {method: percent, limit: 5}}
+  MCHC: {unit: "g/dL",     cva: 1.0, cvi: 1.06, weight: 2.0, delta: {method: percent, limit: 5}}
+  RDW:  {unit: "%",        cva: 2.0, cvi: 3.5,  weight: 1.5}
+  PLT:  {unit: "10^3/uL",  cva: 3.0, cvi: 9.1,  weight: 0.7, delta: {method: percent, limit: 40}}
+  # ── 진단혈액: 감별계산 ───────────────────────────────
+  Seg_Neut:   {unit: "%",   weight: 1.0, delta: {method: percent, limit: 40}}
+  Lymphocyte: {unit: "%",   weight: 1.0, delta: {method: percent, limit: 50}}
+  Reti:       {unit: "%",   weight: 1.0, delta: {method: percent, limit: 45}}
+  ESR:        {unit: "mm",  weight: 0.7, delta: {method: percent, limit: 50}}
+  # ── 진단혈액: 응고 ──────────────────────────────────
+  PT_sec:     {unit: "sec",   weight: 1.2, delta: {method: percent, limit: 40}}
+  PT_pct:     {unit: "%",     weight: 1.2, delta: {method: percent, limit: 40}}
+  APTT:       {unit: "sec",   weight: 1.2, delta: {method: percent, limit: 40}}
+  Fibrinogen: {unit: "mg/dL", weight: 1.0, delta: {method: percent, limit: 40}}
+  AT_III:     {unit: "%",     weight: 1.0, delta: {method: percent, limit: 45}}
+  PFA_P2Y12:  {unit: "%",     weight: 0.8, delta: {method: percent, limit: 40}}
+  # ── 임상화학: 전해질·신장 ────────────────────────────
+  "Na (Serum)":   {unit: "mmol/L", weight: 1.5, delta: {method: percent, limit: 5}}
+  "K (Serum)":    {unit: "mmol/L", weight: 1.5, delta: {method: percent, limit: 15}}
+  "Cl (Serum)":   {unit: "mmol/L", weight: 1.0, delta: {method: percent, limit: 5}}
+  "Total CO2":    {unit: "mmol/L", weight: 1.0, delta: {method: percent, limit: 20}}
+  "BUN (Serum)":  {unit: "mg/dL",  weight: 1.0, delta: {method: percent, limit_up: 100, limit_down: 70}}
+  Creatinine:     {unit: "mg/dL",  weight: 2.0, delta: {method: percent, limit: 50}}
+  Glucose:        {unit: "mg/dL",  weight: 1.0, delta: {method: percent, limit: 50}}
+  # ── 임상화학: 무기질·단백 ────────────────────────────
+  "Calcium (Serum)":    {unit: "mg/dL", weight: 1.5, delta: {method: percent, limit: 15}}
+  "Phosphorus (Serum)": {unit: "mg/dL", weight: 1.0, delta: {method: percent, limit: 30}}
+  Magnesium:            {unit: "mg/dL", weight: 1.0, delta: {method: percent, limit: 20}}
+  "Uric acid (Serum)":  {unit: "mg/dL", weight: 2.0, delta: {method: percent, limit: 30}}
+  Protein:              {unit: "g/dL",  weight: 2.0, delta: {method: percent, limit: 15}}
+  "Albumin (Serum)":    {unit: "g/dL",  weight: 2.0, delta: {method: percent, limit: 20}}
+  # ── 임상화학: 간·효소·빌리루빈 ──────────────────────
+  "T-bilirubin":  {unit: "mg/dL", weight: 1.0, delta: {method: percent, limit: 50}}
+  "D-bilirubin":  {unit: "mg/dL", weight: 1.0, delta: {method: percent, limit: 70}}
+  AST:            {unit: "U/L",   weight: 1.5, delta: {method: percent, limit: 100}}
+  ALT:            {unit: "U/L",   weight: 1.5, delta: {method: percent, limit: 100}}
+  ALP:            {unit: "U/L",   weight: 2.0, delta: {method: percent, limit: 50}}
+  GGT:            {unit: "U/L",   weight: 2.0, delta: {method: percent, limit: 100}}
+  LDH:            {unit: "U/L",   weight: 1.5, delta: {method: percent, limit: 50}}
+  Amylase:        {unit: "U/L",   weight: 1.0, delta: {method: percent, limit: 100}}
+  Lipase:         {unit: "U/L",   weight: 1.0, delta: {method: percent, limit: 100}}
+  CK:             {unit: "U/L",   weight: 1.0, delta: {method: percent, limit: 100}}
+  # ── 임상화학: 지질·염증 ─────────────────────────────
+  Cholesterol:    {unit: "mg/dL", weight: 1.5, delta: {method: percent, limit: 30}}
+  Triglyceride:   {unit: "mg/dL", weight: 1.0, delta: {method: percent, limit_up: 100, limit_down: 70}}
+  "HDL-C":        {unit: "mg/dL", weight: 1.5, delta: {method: percent, limit: 30}}
+  "LDL-C":        {unit: "mg/dL", weight: 1.5, delta: {method: percent, limit: 50}}
+  CRP:            {unit: "mg/dL", weight: 0.7, delta: {method: percent, limit: 100}}
+
+# 혈액 지표 항등식 정합성(분석기·입력 오류 보조 신호).
+consistency:
+  hct_from_rbc_mcv_tol: 0.03
+  hb_from_rbc_mch_tol:  0.03
+  mchc_from_hb_hct_tol: 0.03
+
+scoring:
+  exceedance_cap: 5.0
+  consistency_penalty: 2.0
+  logic_penalty: 2.0
+  top_k_per_day: 10

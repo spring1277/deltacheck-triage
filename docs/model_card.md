@@ -37,6 +37,10 @@
   변환 결과(analytes_mylab.yaml)는 공개 저장소에 포함하지 않음.
 - **LIS 연결**: 파이프라인은 CSV 외에 `LISAdapter`(추상)로도 입력받으며, 오프라인 데모는 LIS 결과
   테이블을 흉내낸 SQLite 모의본(`lis.py`)을 사용. 실전은 어댑터 한 클래스(DB view/HL7/CSV) 교체로 전환.
+- **통합(진단혈액+임상화학) 데모**: `integratedsynth.py`는 같은 환자의 혈액·화학을 **다른 바코드·같은
+  접수시간대**로 생성하고 두 환자의 draw 전체를 교환한 WBIT를 주입 → `config/analytes_integrated.yaml`
+  (일반 예시값)로 **draw 단위 혈액·화학 통합 교차확인**을 재현(`integrated-demo`). 실 검사실은 `labset`으로
+  자기 혈액·화학 델타표를 넣어 통합 설정을 만든다(기관 내부값은 gitignore).
 
 ## 성능과 한계 (⚠️ 반드시 고지)
 

@@ -4,7 +4,7 @@
 > 각 델타경보를 다항목·패널간 **교차확인**으로 **'우선 육안'과 '자동승인 후보'로 나누고** *왜 그런지
 > 근거와 함께* 표시하는 의사결정 지원 도구. 검체 바뀜(WBIT)은 그 교차확인이 잡는 대표 사례.
 
-[![tests](https://img.shields.io/badge/tests-71%20passed-brightgreen)](tests) [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![tests](https://img.shields.io/badge/tests-74%20passed-brightgreen)](tests) [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 ---
 
@@ -36,12 +36,26 @@
 > 확대·검증은 검사실 몫, 검체 바뀜은 *의심*일 뿐입니다. 확정은 재채혈·환자확인 등 검사실 표준절차로
 > 판단합니다. (의료기기 아님)
 
+## 진단혈액 + 임상화학 통합 (draw 단위 교차확인)
+
+실제 검사실은 같은 환자의 혈액(EDTA관)·화학(SST관)을 **다른 바코드**로 유사 시간대에 접수합니다.
+DeltaTriage는 이를 **draw(접수시간대) 단위로 묶어 두 패널을 통합** 판정합니다 — 혈액만·화학만 따로
+볼 때 놓치는 검체 바뀜(WBIT)을 혈액·화학 항목을 함께 봐서 잡습니다. `integrated-demo`로 재현(합성):
+
+- 환자 200명 · **혈액 618 + 화학 618** 검체 · 접수시간대 **618 draw**
+- 두 환자의 draw 전체(혈액+화학)를 교환한 WBIT: **6건 전부 포착(민감도 100%) · 정상 draw 오탐 0**
+- 검토 처분: 우선 육안 273 / 자동승인 후보 159 / 델타없음 804
+
+> 통합 설정은 `config/analytes_integrated.yaml`(일반 예시값). 각 검사실은 `labset`으로 자기 혈액·화학
+> 델타표를 넣어 통합 설정을 만든다. simulated WBIT — 실제 임상 성능 아님(§성능·model_card 참조).
+
 ## 빠른 시작
 
 ```bash
 pip install -r requirements.txt
-python -m deltatriage.cli demo          # CBC 합성데이터 생성→스코어→성능평가→HTML 워크리스트
-python -m deltatriage.cli hemato-demo   # 진단혈액 전체(CBC+감별+응고) 데모
+python -m deltatriage.cli integrated-demo  # 진단혈액+임상화학 통합: draw 단위 혈액·화학 교차확인 + 두 라벨
+python -m deltatriage.cli demo             # CBC 단독 데모
+python -m deltatriage.cli hemato-demo      # 진단혈액 전체(CBC+감별+응고) 데모
 ```
 
 개별 단계:
@@ -100,6 +114,7 @@ deltatriage/            # 패키지
   synth.py              # 합성 CBC(환자군 다양성) + 검체바뀜/임상이벤트 주입
   hematosynth.py        # 합성 진단혈액 전체(CBC+감별+응고) + 전체행 검체바뀜 주입
   chemsynth.py          # 합성 임상화학 패널(아형 다양성) + 검체바뀜 주입
+  integratedsynth.py    # 통합: 혈액+화학을 같은 환자·다른 바코드·같은 접수시간대로 + draw 전체 교환 WBIT
   labset.py             # 검사종목 엑셀 → 검사실 설정(YAML) 변환기(델타·CVA/CVI·안정지표)
   lis.py                # LIS 연결 계층(추상 어댑터 + SQLite 모의 백엔드)
   evaluate.py           # PR-AUC·PPV@K·워크로드 비교
@@ -107,11 +122,12 @@ deltatriage/            # 패키지
   deid.py               # 비식별화(환자ID 가명화 + 식별자 제거, 기관 salt)
   ingest.py             # 검사항목별 엑셀 폴더 → 검체 단위 wide + 비식별화(등록번호 해시)
   calibrate.py          # 임계값별 경보량 제시(추후 델타 기준 조정 보조)
-  cli.py                # synth/run/evaluate/demo/hemato-demo/labset/mock-lis/lis-run/wbit/calibrate/deid/ingest
+  cli.py                # synth/run/evaluate/demo/hemato-demo/integrated-demo/labset/mock-lis/lis-run/wbit/calibrate/deid/ingest
 config/analytes.yaml        # CBC 데모 설정(합성기와 짝) — 실제 진단혈액 델타 반영
 config/analytes_hemato.yaml # 진단혈액 전체 lab-set(CBC+감별+응고, 실제 델타)
+config/analytes_integrated.yaml      # 통합(진단혈액+임상화학) — draw 교차확인·두 라벨 데모용(일반 예시값)
 config/analytes_labset_example.yaml  # 임상화학 지정 델타 예시
-tests/                  # pytest (71 tests)
+tests/                  # pytest (74 tests)
 docs/                   # MVP 명세·데이터사전·모델카드
 ```
 
