@@ -52,6 +52,17 @@ class Config:
     #   설명가능한 규칙 — 큰 가중합 점수 대신 검토자가 바로 이해하는 신호.
     #   기본 3(CBC는 MCV/MCH/MCHC 전부). 실측상 정상 오탐 ~0%로 특이도가 높다.
     wbit_min_stable_exceed: int = 3
+    # 보조 WBIT 신호(광범위 다항목 이탈): draw(접수시간대) 통합 기준, 서로 다른 항목 N개 이상이
+    #   델타 한계를 동시에 넘으면 '검체 전체가 의심스러움'(WBIT/전분석)으로 표시. 안정지표가 두
+    #   환자에서 닮아 3/3 규칙을 못 채우는 유사환자 교환도 폭으로 포착. 0=비활성(특이도 우선 기본).
+    wbit_broad_min_exceed: int = 0
+    # draw(접수시간대) 시간창(시간): 같은 환자의 검체를 이 간격 이내면 하나의 draw로 묶어
+    #   혈액·화학 등 여러 패널의 항목을 통합해 WBIT를 판정(실제 검사실의 '유사시간대 교차확인').
+    #   0=검체(바코드) 단위(묶지 않음). 다중 패널 검사실은 4시간 등으로 설정.
+    wbit_draw_window_hours: float = 0.0
+    # '자동승인 후보'에서 항상 제외할 중요 항목(단일항목·경계라도 우선 육안). 심근표지자·전해질 등
+    #   즉시 조치가 필요한 항목·패닉 연관 항목. 안전 가드 — 비면 보호 항목 없음.
+    protected_analytes: list = field(default_factory=list)
     _rcv_cache: Dict[str, float] = field(default_factory=dict)
 
     def rcv(self, analyte: str) -> float:
@@ -95,4 +106,9 @@ def load_config(path: str | None = None) -> Config:
         stable_analytes=list(raw.get("stable_analytes", []) or []),
         wbit_min_stable_exceed=int((raw.get("wbit_rule", {}) or {})
                                    .get("min_stable_exceed", 3)),
+        wbit_broad_min_exceed=int((raw.get("wbit_rule", {}) or {})
+                                  .get("broad_min_exceed", 0)),
+        wbit_draw_window_hours=float((raw.get("wbit_rule", {}) or {})
+                                     .get("draw_window_hours", 0) or 0),
+        protected_analytes=list(raw.get("protected_analytes", []) or []),
     )

@@ -22,6 +22,22 @@ from .config import Config
 _STABLE_DEFAULT = {"MCV", "MCH", "MCHC"}   # CBC 기본 안정 지표
 
 
+def _draw_ids(df: pd.DataFrame, window_h: float) -> np.ndarray:
+    """접수시간대(draw) id — 같은 환자에서 직전 검체와 간격이 window_h 이내면 같은 draw.
+
+    실제 검사실은 '유사시간대에 접수된 같은 환자의 혈액·화학'을 묶어 교차확인해 WBIT를 잡는다.
+    window_h<=0 이면 검체(바코드) 단위(각 행이 독립 draw).
+    """
+    if window_h <= 0 or "collected_at" not in df.columns:
+        return np.arange(len(df))
+    t = pd.to_datetime(df["collected_at"])
+    tmp = pd.DataFrame({"pid": df["patient_id"].to_numpy(), "t": t.to_numpy()},
+                       index=df.index).sort_values(["pid", "t"], kind="stable")
+    gap = tmp.groupby("pid")["t"].diff().dt.total_seconds() / 3600.0
+    draw = (gap.isna() | (gap > window_h)).cumsum()
+    return draw.reindex(df.index).to_numpy()
+
+
 def _stable_set(cfg: Config) -> set:
     """개인 내 안정 지표 집합. 설정(stable_analytes)이 있으면 그것을, 없으면 CBC 기본값.
 
@@ -157,19 +173,74 @@ def score(df: pd.DataFrame, cfg: Config) -> pd.DataFrame:
     df["n_stable_total"] = int(n_stable_total)
     df["borderline"] = borderline
 
-    # ── 두 개의 독립 신호(검토자가 취할 조치가 다름) ──────────────────
-    # delta_alarm: 기존 단일항목 델타체크 경보(=한 항목이라도 한계 초과) → "이 결과를 확인하라".
-    # wbit_suspect: 안정 지표가 min_stable_exceed개 이상 동시 초과 → "환자가 바뀐 것 같다".
+    # ── 신호들(검토자가 취할 조치가 다름) ─────────────────────────────
+    # delta_alarm : 단일항목 델타체크 경보(한 항목이라도 한계 초과) → "이 결과를 확인하라".
+    # WBIT 판정은 draw(접수시간대) 단위 — 같은 환자의 혈액·화학 등 여러 패널을 통합해 본다.
+    #   wbit_stable: draw 통합 안정지표가 min_stable_exceed개 이상 동시 초과 → 고특이도 WBIT 서명.
+    #   wbit_broad : draw 통합 항목 이탈수가 broad_min_exceed개 이상 → 검체 전체 이상(WBIT/전분석).
+    #                안정지표가 닮은 유사환자 교환을 '폭'으로 포착(특이도 낮음, 0=비활성).
+    #   wbit_suspect: 두 신호의 합집합(draw의 한 검체라도 걸리면 그 draw 전체가 대상).
     df["delta_alarm"] = df["n_exceed"] >= 1
-    df["wbit_suspect"] = df["n_stable_exceed"] >= cfg.wbit_min_stable_exceed
+
+    win = float(getattr(cfg, "wbit_draw_window_hours", 0) or 0)
+    df["draw_id"] = _draw_ids(df, win)
+    df["draw_n_exceed"] = df.groupby("draw_id")["n_exceed"].transform("sum").astype(int)
+    df["draw_n_stable_exceed"] = (df.groupby("draw_id")["n_stable_exceed"]
+                                  .transform("sum").astype(int))
+
+    wbit_stable = df["draw_n_stable_exceed"] >= cfg.wbit_min_stable_exceed
+    broad_min = int(getattr(cfg, "wbit_broad_min_exceed", 0) or 0)
+    wbit_broad = ((df["draw_n_exceed"] >= broad_min) if broad_min > 0
+                  else pd.Series(False, index=df.index))
+    df["wbit_stable"] = wbit_stable
+    df["wbit_broad"] = wbit_broad
+    df["wbit_broad_min"] = broad_min
+    df["wbit_suspect"] = wbit_stable | wbit_broad
 
     levels = cfg.risk_levels or {}
     df["risk_level"] = [_risk_level(s, levels) for s in df["risk_score"]]
     df["category"] = [_category(df.iloc[i], cfg) for i in range(len(df))]
     df["reason"] = [_explain_row(df.iloc[i], cfg) for i in range(len(df))]
     _parts = [_wbit_parts(df.iloc[i], cfg) for i in range(len(df))]
-    df["wbit_reason"] = [p[0] for p in _parts]
     df["wbit_stable_hits"] = [p[1] for p in _parts]
+    # wbit_reason: (이 검체의) 안정지표 근거 + draw 통합 근거를 결합해 표시.
+    reasons = []
+    for i in range(len(df)):
+        stable_reason = _parts[i][0]
+        parts = [stable_reason] if stable_reason else []
+        if bool(wbit_stable.iloc[i]) and not stable_reason:
+            dns = int(df["draw_n_stable_exceed"].iloc[i])
+            parts.append(f"draw 통합 안정지표 {dns}개 동시이탈")
+        if bool(wbit_broad.iloc[i]):
+            dne = int(df["draw_n_exceed"].iloc[i])
+            parts.append(f"광범위 다항목 이탈: {dne}개 항목 델타 한계 초과"
+                         if not stable_reason else f"+광범위 {dne}개 이탈")
+        reasons.append("; ".join(parts))
+    df["wbit_reason"] = reasons
+
+    # ── 검토 처분(review disposition): 교차확인 결과로 육안/자동승인 후보 분류 ──────
+    # 델타없음      : 델타경보 아님 → 기존 자동검증 대상(도구 개입 없음).
+    # 자동승인 후보  : 델타경보지만 교차확인이 모두 깨끗 — 단일항목·경계, 정합성·논리 위반 없음,
+    #                 WBIT 아님, 중요(보호) 항목 아님 → 육안 축소 후보(안전 검증 전엔 '후보'로만).
+    # 우선 육안      : 델타경보 + 교차확인이 무언가 잡음(다항목/WBIT/정합성·논리/중요항목).
+    protected = set(getattr(cfg, "protected_analytes", []) or [])
+    prot_hit = np.zeros(len(df), dtype=bool)
+    for a in analytes:
+        if a in protected:
+            v = df[f"exc_ratio_{a}"].to_numpy(dtype=float)
+            prot_hit |= np.where(np.isnan(v), 0.0, v) >= 1.0
+    df["protected_hit"] = prot_hit
+
+    cons = df.get("consistency_violations", pd.Series(0.0, index=df.index)).to_numpy(dtype=float)
+    logv = df.get("logic_violations", pd.Series(0.0, index=df.index)).to_numpy(dtype=float)
+    alarm = df["delta_alarm"].to_numpy(dtype=bool)
+    clean = (df["borderline"].to_numpy(dtype=bool)              # 단일항목·경계(한계 1.0~1.3배)
+             & ~df["wbit_suspect"].to_numpy(dtype=bool)          # draw 교차확인 깨끗
+             & (cons == 0) & (logv == 0)                         # 정합성·논리 위반 없음
+             & ~prot_hit)                                        # 중요(보호) 항목 아님
+    df["review_disposition"] = np.where(
+        ~alarm, "델타없음",
+        np.where(clean, "자동승인 후보", "우선 육안"))
     return df
 
 
@@ -179,8 +250,9 @@ def worklist(df: pd.DataFrame, top_k: int | None = None) -> pd.DataFrame:
     두 신호를 별도 열로 분리해 조치를 구분한다:
       delta_alarm(델타 경보) — 결과 자체를 확인. wbit_suspect(WBIT 의심) — 환자 바뀜 확인.
     """
-    cols = ["patient_id", "sample_id", "collected_at", "risk_score", "risk_level",
-            "delta_alarm", "wbit_suspect", "wbit_reason", "n_exceed", "category", "reason"]
+    cols = ["patient_id", "sample_id", "collected_at", "review_disposition",
+            "risk_score", "risk_level", "delta_alarm", "wbit_suspect", "wbit_reason",
+            "n_exceed", "category", "reason"]
     for opt in ("sex", "age", "ward"):
         if opt in df.columns:
             cols.insert(3, opt)

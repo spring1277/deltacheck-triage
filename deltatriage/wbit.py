@@ -31,23 +31,29 @@ def _triage_row(row: pd.Series, cfg: Config) -> dict:
     (score.py: n_stable_exceed / n_stable_total / wbit_suspect / wbit_stable_hits)
     """
     valid = _prior_valid(row)
-    count = int(row.get("n_stable_exceed", 0) or 0)
+    # WBIT 판정은 draw(접수시간대) 통합 기준(같은 환자의 혈액·화학을 묶어 봄).
+    count = int(row.get("draw_n_stable_exceed", row.get("n_stable_exceed", 0)) or 0)
     total = int(row.get("n_stable_total", 0) or 0)
     threshold = cfg.wbit_min_stable_exceed
     signal = f"{count}/{total}"
     names = row.get("wbit_stable_hits") or "없음"
 
-    if not valid:
+    if bool(row.get("wbit_suspect", False)):            # score.py의 draw 단위 WBIT 판정 신뢰
+        priority, tier = "P1", "WBIT 의심"
+        clauses = []
+        if int(count) >= threshold:
+            clauses.append(f"draw 통합 안정지표 {count}개 동시이탈; 기관 설정 기준 {threshold}개 이상 충족")
+        if bool(row.get("wbit_broad", False)):
+            n_ex = int(row.get("draw_n_exceed", 0) or 0)
+            bmin = int(row.get("wbit_broad_min", 0) or 0)
+            clauses.append(f"draw 통합 광범위 다항목 이탈({n_ex}개 항목 델타 초과; 기준 {bmin}개 이상)")
+        explanation = ("유효한 이전 결과 대비 " + " / ".join(clauses)
+                       + " → WBIT 우선 검토 대상.")
+    elif not valid:
         priority, tier = "평가 불가", "이전값 없음/무효"
         explanation = (
             f"유효한 이전 결과가 없어 안정지표 동시이탈({signal})을 평가할 수 없음. "
             "현재 결과만으로 WBIT를 판단하지 않음."
-        )
-    elif bool(row.get("wbit_suspect", False)):          # score.py의 WBIT 판정을 그대로 신뢰
-        priority, tier = "P1", "WBIT 의심"
-        explanation = (
-            f"유효한 이전 결과 대비 안정지표 {signal} 동시이탈({names}); "
-            f"기관 설정 기준 {threshold}개 이상을 충족해 WBIT 우선 검토 대상."
         )
     elif total >= threshold and count == threshold - 1:
         priority, tier = "P2", "경계 검토"
