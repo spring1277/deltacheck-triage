@@ -20,6 +20,8 @@ tr:nth-child(even){background:#fafbfc}
 .badge{display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;font-weight:700;white-space:nowrap}
 .badge-delta{background:#fde8a8;color:#7a5b00}
 .badge-wbit{background:#c0392b;color:#fff}
+.badge-review{background:#ffe0e0;color:#a11}
+.badge-auto{background:#e3f6e5;color:#1e7d34}
 .muted{color:#bbb}
 .note{margin-top:18px;padding:10px 12px;background:#f0f4ff;border-left:4px solid #4666d6;font-size:12px;color:#333}
 .legend{margin:8px 0 14px;font-size:12px;color:#444}
@@ -29,6 +31,7 @@ tr:nth-child(even){background:#fafbfc}
 _LABELS = {
     "patient_id": "환자ID", "sample_id": "검체ID", "collected_at": "채취시각",
     "sex": "성별", "age": "나이", "ward": "병동",
+    "review_disposition": "검토 처분",
     "risk_score": "위험점수", "risk_level": "등급",
     "delta_alarm": "델타경보", "wbit_suspect": "WBIT의심",
     "n_exceed": "초과항목", "category": "원인범주", "reason": "근거",
@@ -81,6 +84,14 @@ def render_html(worklist_df: pd.DataFrame, title: str = "결과검토 트리아�
             elif c == "wbit_suspect":
                 cells.append('<td>' + ('<span class="badge badge-wbit">⚠ WBIT</span>'
                                        if _is_true(v) else '<span class="muted">—</span>') + '</td>')
+            elif c == "review_disposition":
+                if str(v) == "우선 육안":
+                    badge = '<span class="badge badge-review">우선 육안</span>'
+                elif str(v) == "자동승인 후보":
+                    badge = '<span class="badge badge-auto">자동승인 후보</span>'
+                else:
+                    badge = '<span class="muted">델타없음</span>'
+                cells.append(f'<td>{badge}</td>')
             else:
                 cells.append(f"<td>{html.escape(str(v))}</td>")
         body_rows.append(f'<tr class="{cls}">' + "".join(cells) + "</tr>")
@@ -90,14 +101,14 @@ def render_html(worklist_df: pd.DataFrame, title: str = "결과검토 트리아�
 <title>{html.escape(title)}</title><style>{_CSS}</style></head><body>
 <h1>{html.escape(title)}</h1>
 <div class="sub">생성: {generated} · 위험도 내림차순 · <b>우선검토</b>(붉은)·<b>주의</b>(노란)·<b>관찰</b> 3단계</div>
-<div class="legend">두 신호는 조치가 다릅니다 —
-<span class="badge badge-delta">델타</span> 결과 자체를 확인(재검·이전값 대조),
-<span class="badge badge-wbit">⚠ WBIT</span> <b>환자 바뀜 의심</b>(안정지표 동시이탈 → 검체ID·채혈 재확인).
-왼쪽 붉은 띠 = WBIT 의심 행.</div>
+<div class="legend"><b>검토 처분</b> — 델타경보를 교차확인 결과로 나눕니다:
+<span class="badge badge-review">우선 육안</span> 다항목·정합성·WBIT·중요항목 등이 잡혀 <b>사람 확인 필요</b>,
+<span class="badge badge-auto">자동승인 후보</span> 단일·경계+교차확인 깨끗한 <b>저위험(자동승인 확대 후보)</b>.
+신호: <span class="badge badge-delta">델타</span> 결과 확인 · <span class="badge badge-wbit">⚠ WBIT</span> 환자 바뀜 의심(왼쪽 붉은 띠).</div>
 <table><thead><tr>{header}</tr></thead><tbody>{''.join(body_rows)}</tbody></table>
-<div class="note">본 목록은 <b>검토 우선순위 보조</b>입니다. 결과의 자동 승인·거부·재채혈 지시를
-하지 않습니다. 검체 바뀜(WBIT)은 <b>의심</b>일 뿐이며, 확정은 재채혈·환자확인 등
-검사실 표준절차로 판단하십시오.</div>
+<div class="note">본 목록은 <b>검토 보조</b>입니다. 결과의 자동 승인·거부·재채혈 지시를 하지 않습니다.
+<b>'자동승인 후보'는 제안</b>이며 실제 자동승인 확대·검증은 검사실의 판단입니다. 검체 바뀜(WBIT)은
+<b>의심</b>일 뿐이며, 확정은 재채혈·환자확인 등 검사실 표준절차로 판단하십시오.</div>
 </body></html>"""
 
 
