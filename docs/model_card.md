@@ -99,3 +99,60 @@
 
 > CLSI 표준 4종·CVi 값 모두 2026-07 웹/원문 검증 완료. 최초 오차(MCHC 1.7→1.06)는 교정함.
 > CVa(분석변이)만 기관·장비 실측치로 조정하면 됨.
+
+## 관련 연구 (WBIT·다항목 델타체크 근거 · 2026-07 PubMed 검증)
+
+본 도구의 설계·포지셔닝은 아래 문헌 근거 위에 있다. **단, DeltaTriage는 규칙 기반·결정론적 도구이며,
+아래 ML 연구들의 성능(AUC 등)은 DeltaTriage의 성능이 아니다.** 이들은 "다항목 델타가 단일항목보다
+검체 바뀜 검출에 우수하다"는 **방법의 원리**와 **개별 설계 선택의 근거**로 인용한다. (모든 PMID는
+2026-07 PubMed에서 저자·저널·연도·제목 대조 확인.)
+
+**WBIT 역학·중대성**
+- Dunbar NM, Kaufman RM 외(BEST Collaborative). *Factors associated with wrong blood in tube errors:
+  an international case series.* Transfusion 2022;62(1):44–50. PMID 34726274. — 11개국 36개 기관 331건
+  분석. WBIT는 약 **1/1,300–3,500 검체**로 드물지만 **검사실 관련 환자안전사고의 35%**를 차지하며,
+  전자환자식별(ePPID)이 있어도 미사용·부적절 사용이 흔하다 → 예방을 빠져나간 WBIT를 사후 포착하는
+  보조망의 필요성.
+
+**다항목 델타가 단일항목보다 우수함 (방법의 근거 — 여러 독립연구가 재확인)**
+- Rosenbaum MW, Baron JM. *Using machine learning-based multianalyte delta checks to detect wrong
+  blood in tube errors.* Am J Clin Pathol 2018;150(6):555–566. PMID 30169595. — 11항목 다항목(SVM)
+  **AUC 0.97 vs 단일항목 0.84**.
+- Seok HS 외. *Machine learning-based sample misidentification error detection in clinical laboratory
+  tests: a retrospective multicenter study.* Clin Chem 2024;70(10):1256–1267. PMID 39172697. —
+  **다기관·외부검증**(3개 독립 검사실), 다항목 ML AUC 0.834–0.903 vs 전통 0.705–0.816.
+- Zhou R 외. *A highly accurate delta check method using deep learning for detection of sample mix-up
+  in the clinical laboratory.* Clin Chem Lab Med 2022;60(12):1984–1992. PMID 34963042. — 22 혈액학
+  항목, AUC 0.977; **절대차가 상대차보다 정확** → 본 도구가 안정지표에 **절대·좁은 한계**를 쓰는 근거.
+- Mitani T 외. *Highly accurate and explainable detection of specimen mix-up using a machine learning
+  model.* Clin Chem Lab Med 2020;58(3):375–383. PMID 32031970. — 15항목 + sliding-window **시계열**,
+  AUC 0.998; **설명가능성**과 **여러 시점 통합**이 검출력을 높인다는 근거 → draw 시간창 통합과 같은 방향.
+- Farrell CL, Giannoutsos J. *Machine learning models outperform manual result review for the
+  identification of wrong blood in tube errors in complete blood count results.* Int J Lab Hematol
+  2022;44(3):497–503. PMID 35274468. — CBC에서 ML이 **수동 검토를 능가**(트리아지의 여지).
+
+**연구–상용 간 격차 (본 도구의 포지셔닝 근거)**
+- Çubukçu HC. *The role of AI in pre-analytical phase — use cases.* Clin Chem Lab Med 2026
+  (doi:10.1515/cclm-2025-1220). PMID 41091119. — 연구모델은 WBIT 검출 ~98%까지 달성했으나 **상용
+  미들웨어의 명시적 AI 구현은 제한적**이고, 상용은 신뢰성·확장성을 위해 **결정론적 제어·바코딩·센서**를
+  우선한다. 상용화 장벽 = 단일기관·후향 설계, **LIS 통합 난이도**, **규제 프레임워크**, **통계지표가
+  아닌 운영 결과 중심의 평가 필요.** → DeltaTriage가 **결정론적·설명가능**하고 **운영지표(PPV@K·경보량)**
+  와 **후향→silent prospective 검증 로드맵**을 강조하는 방향과 정확히 일치.
+
+**델타 규칙 설정 방법론 (calibrate·설정 근거)**
+- Markus C, Tan RZ, Loh TP. *Evidence-based approach to setting delta check rules.* Crit Rev Clin Lab
+  Sci 2021;58(1):49–59. PMID 32795201. — 생물학적변이·전문가의견 대신 **시뮬레이션으로 실제 오류
+  검출력을 직접 평가**하고 임상적 위험과 운영 효율의 균형을 권고 → 본 도구의 시뮬레이션 데모·calibrate 취지.
+- Lee J 외. *Usefulness of biological variation in the establishment of delta check limits.* Clin Chim
+  Acta 2016;463:18–21. PMID 27524506. — 대량 paired 결과의 **인구 분포 percentile**(0.5/2.5/97.5/99.5th)을
+  델타 한계로 사용, BV 계수와 양호한 상관.
+- Randell EW, Yenice S. *Delta checks in the clinical laboratory.* Crit Rev Clin Lab Sci
+  2019;56(2):75–97. PMID 30632840. — **낮은 개체성 지수**(개체 내<개체 간 변이) 항목이 검체 바뀜
+  신호가 강함 → 안정지표(MCV/MCH/MCHC·고개인성 화학항목) 가중의 근거.
+- Miller I. *Development and evaluation of a logical delta check for identifying erroneous blood count
+  results in a tertiary care hospital.* Arch Pathol Lab Med 2015;139(8):1042–1047. PMID 26230597. —
+  논리 델타체크가 적격결과의 **2%만 표시**(MCV의 1/3)하면서 문제결과의 **34%(오라벨 포함)를 식별** →
+  좁은 플래그로도 상당분을 잡되 **전부는 못 잡는다**(보조망·트리아지 위치의 근거).
+- Cembrowski GS 외. *Average of patient deltas: patient-based quality control utilizing the mean
+  within-patient analyte variation.* Clin Chem 2021;67(7):1019–1029. PMID 33993233. — 델타+이동평균을
+  결합한 **환자 기반 QC**(보완적 방향).
