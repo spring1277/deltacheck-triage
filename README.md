@@ -228,10 +228,14 @@ python -m deltatriage.cli labset --xlsx "검사종목표.xlsx" --out config/anal
 
 ### 2) "LIS에 연결됐다고 가정" — 어댑터 계층 (`lis.py`)
 
-파이프라인이 정적 CSV 대신 **LIS 결과 소스**에서 읽도록, 추상 어댑터(`LISAdapter`) 하나에
-"현재+과거 결과를 내보내는" 계약만 두고 백엔드를 갈아끼웁니다. 오프라인 데모/파일럿은
-LIS 결과 테이블을 흉내낸 **SQLite 모의본**을 사용하고, **실전 전환은 어댑터 한 클래스 교체**로 끝납니다
-(파이프라인·스코어링은 그대로).
+> ⚠️ **현재 공개 구현의 범위**: 일회성 CSV 처리와 **모의 SQLite 어댑터**까지입니다.
+> **상시 감시(폴더 워처)나 실제 병원 DB·HL7 연결은 포함돼 있지 않습니다.** 아래 `lis-run`은
+> LIS 결과 테이블을 흉내낸 SQLite를 읽는 것으로, 실제 LIS 연동 데모가 아닙니다.
+
+파이프라인이 정적 CSV 대신 LIS 결과 소스에서 읽도록, 추상 어댑터(`LISAdapter`) 하나에
+"현재+과거 결과를 내보내는" 계약만 두고 백엔드를 갈아끼우는 구조입니다. 오프라인 데모·파일럿은
+LIS 결과 테이블을 흉내낸 **SQLite 모의본**을 사용합니다. 파이프라인·스코어링 코드는 백엔드가 바뀌어도
+그대로이지만, 실제 전환이 "한 클래스 교체로 끝난다"는 뜻은 아닙니다(아래 참조).
 
 ```bash
 # 임상화학 패널로 LIS 결과 테이블(long) 모의본 생성
@@ -246,8 +250,13 @@ python -m deltatriage.cli --config config/analytes_hemato.yaml mock-lis --source
 python -m deltatriage.cli --config config/analytes_hemato.yaml lis-run --db data/hemato_lis.sqlite --evaluate
 ```
 
-실전에서는 병원 LIS의 **DB view / HL7 ORU / 정기 CSV export** 중 하나에 맞춰 `LISAdapter.fetch()`만
-구현하면 동일 파이프라인이 그대로 동작합니다. (실시간 연동은 전산팀·벤더 협의가 필요한 별도 단계.)
+실전에서는 병원 LIS의 **DB view / HL7 ORU / 정기 CSV export** 중 하나에 맞춰 `LISAdapter.fetch()`를
+구현하면 동일 파이프라인이 그대로 동작하도록 설계돼 있습니다. 다만 코드 관점의 접점이 좁다는 뜻일 뿐,
+**실제 연동은 전산팀·벤더 협의와 기관별 어댑터 구현·검증이 필요한 별도 프로젝트**입니다.
+
+자동화 수준은 다음 3단계로 올릴 수 있습니다: **①수동 CSV**(현재 공개 구현) → **②폴더 감시
+배치**(분 단위 준실시간, 작업 스케줄러로 구성 — 저장소에 구현체는 없음) → **③DB view 조회 또는
+HL7 ORU 수신**(실시간·준실시간, 별도 연동·검증 프로젝트).
 
 ## 재현성·확장성
 

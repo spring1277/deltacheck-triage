@@ -41,7 +41,9 @@
   MCV/MCH/MCHC±5·PLT±40 %)를, 임상화학은 검사종목 엑셀을 `labset`으로 변환해 반영. 기관 내부값이라
   변환 결과(analytes_mylab.yaml)는 공개 저장소에 포함하지 않음.
 - **LIS 연결**: 파이프라인은 CSV 외에 `LISAdapter`(추상)로도 입력받으며, 오프라인 데모는 LIS 결과
-  테이블을 흉내낸 SQLite 모의본(`lis.py`)을 사용. 실전은 어댑터 한 클래스(DB view/HL7/CSV) 교체로 전환.
+  테이블을 흉내낸 SQLite 모의본(`lis.py`)을 사용. **현재 공개 구현은 CSV와 모의 SQLite까지이며,
+  상시 감시나 실제 DB·HL7 연결은 포함하지 않는다** — 실전 전환은 기관별 어댑터 구현·검증이 필요한
+  별도 프로젝트다.
 - **통합(진단혈액+임상화학) 데모**: `integratedsynth.py`는 같은 환자의 혈액·화학을 **다른 바코드·같은
   접수시간대**로 생성하고 두 환자의 draw 전체를 교환한 WBIT를 주입 → `config/analytes_integrated.yaml`
   (일반 예시값)로 **draw 단위 혈액·화학 통합 교차확인**을 재현(`integrated-demo`). 실 검사실은 `labset`으로
